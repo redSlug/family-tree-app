@@ -1,0 +1,407 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Background,
+  Controls,
+  MiniMap,
+  ReactFlow,
+  ReactFlowProvider,
+  useReactFlow,
+  type Edge,
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+import { PersonNode, type PersonFlowNode } from './components/PersonNode';
+import { DetailPanel } from './components/DetailPanel';
+import { Lightbox } from './components/Lightbox';
+import { buildIndex, matches, useTree } from './lib';
+import { buildLives, buildSides } from './timeline';
+import { TimeRiver } from './views/TimeRiver';
+import { Professions } from './views/Professions';
+import { Religion } from './views/Religion';
+import { About } from './views/About';
+import { SiteSearch } from './components/SiteSearch';
+import { FlowBackground } from './components/FlowBackground';
+import { SettingsMenu } from './components/SettingsMenu';
+import { applySettings, SettingsContext, useSettings } from './settings';
+import { LogoutLink } from './components/LogoutLink';
+import { AdminLink } from './components/AdminLink';
+import { MapView } from './views/MapView';
+import { Journey } from './views/Journey';
+import { FanChart } from './views/FanChart';
+import { defaultCollapsed, layoutAncestors, LINE_COLORS, NODE_H, NODE_W } from './layout';
+import type { Source, TreeData } from './types';
+
+const nodeTypes = { person: PersonNode };
+type ViewName = 'about' | 'tree' | 'fan' | 'river' | 'map' | 'journey' | 'professions' | 'religion';
+const VIEW_LABELS: Array<[ViewName, string]> = [
+  ['about', 'About'],
+  ['tree', 'Tree'],
+  ['fan', 'Fan'],
+  ['map', 'Map'],
+  ['river', 'Timeline'],
+  ['journey', 'Journey'],
+  ['professions', 'Professions'],
+  ['religion', 'Religion'],
+];
+const DEFAULT_GENERATIONS = 4; // root + 4 generations of ancestors shown at first
+
+export default function App() {
+  const { data, error } = useTree();
+  if (error) return <div className="message error">{error}</div>;
+  if (!data) return <div className="message">Loading…</div>;
+  return <Shell full={data} />;
+}
+
+function Shell({ full }: { full: TreeData }) {
+  const { settings, set } = useSettings();
+  const data = useMemo(() => applySettings(full, settings), [full, settings.side, settings.uncertain]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sideLabels = useMemo(() => (full.views?.sides ?? []).map((s) => s.label), [full]);
+  return (
+    <SettingsContext.Provider value={settings}>
+    <ReactFlowProvider>
+      <Tree data={data} settingsMenu={<SettingsMenu settings={settings} set={set} sideLabels={sideLabels} dataBuild={full.dataBuild} />} />
+    </ReactFlowProvider>
+    </SettingsContext.Provider>
+  );
+}
+
+function Tree({ data, settingsMenu }: { data: TreeData; settingsMenu: React.ReactNode }) {
+  const index = useMemo(() => buildIndex(data), [data]);
+  const { fitView, setCenter } = useReactFlow();
+
+  const lives = useMemo(() => buildLives(data, index), [data, index]);
+  const sides = useMemo(() => buildSides(data, index), [data, index]);
+  const [view, setView] = useState<ViewName>('about'); // everyone lands on About
+  // The Journey tab opens to a list of stories; choosing one (or arriving from a person's page) opens that journey.
+  const [journeyList, setJourneyList] = useState(true);
+
+  const [rootId, setRootId] = useState(data.defaultRoot);
+  const [collapsed, setCollapsed] = useState(() => defaultCollapsed(index.byId, data.defaultRoot, DEFAULT_GENERATIONS));
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false); // the phone menu (views and settings)
+  const [searchOpen, setSearchOpen] = useState(false); // search people and documents
+  // A tap anywhere outside the open menu (or Escape) closes it; the burger itself still toggles.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target as Element | null)?.closest('.topmenu, .burger')) setMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', close); };
+  }, [menuOpen]);
+  const [lightbox, setLightbox] = useState<Source | null>(null);
+  const [query, setQuery] = useState('');
+
+  // A different side or fact filter starts the views afresh from that tree's own root.
+  const firstData = useRef(data);
+  useEffect(() => {
+    if (firstData.current === data) return;
+    firstData.current = data;
+    setRootId(data.defaultRoot);
+    setCollapsed(defaultCollapsed(index.byId, data.defaultRoot, DEFAULT_GENERATIONS));
+    setSelectedId(null);
+  }, [data, index]);
+
+  // If the data changes, keep the view but drop ids that no longer exist.
+  useEffect(() => {
+    if (!index.byId.has(rootId)) setRootId(data.defaultRoot);
+  }, [index, rootId, data.defaultRoot]);
+
+  const layout = useMemo(() => layoutAncestors(index.byId, rootId, collapsed), [index, rootId, collapsed]);
+
+  const toggle = useCallback((id: string) => {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const openPhoto = useCallback(
+    (id: string) => {
+      const p = index.byId.get(id);
+      if (!p?.portrait && !p?.portraitSrc) return;
+      const full = p.portrait && index.sourceById.get(p.portrait.source);
+      setLightbox(
+        full?.src
+          ? full
+          : { id: `portrait-${id}`, title: p.name, type: 'photo', image: '', src: p.portraitSrc, people: [id] },
+      );
+    },
+    [index],
+  );
+
+  const nodes: PersonFlowNode[] = useMemo(
+    () =>
+      layout.nodes.map((n) => ({
+        id: n.id,
+        type: 'person',
+        position: { x: n.x, y: n.y },
+        width: NODE_W,
+        height: NODE_H,
+        draggable: false,
+        data: {
+          person: index.byId.get(n.id)!,
+          color: n.color,
+          hasParents: n.hasParents,
+          collapsed: n.collapsed,
+          selected: n.id === selectedId,
+          isRoot: n.id === rootId,
+          sourceCount: index.sourcesOf.get(n.id)?.length ?? 0,
+          onToggle: toggle,
+          onPhoto: openPhoto,
+        },
+      })),
+    [layout, index, selectedId, rootId, toggle, openPhoto],
+  );
+
+  const edges: Edge[] = useMemo(
+    () =>
+      layout.links.map((l) => ({
+        id: l.id,
+        source: l.source,
+        target: l.target,
+        type: 'smoothstep',
+        style: {
+          stroke: l.color,
+          strokeWidth: 1.6,
+          strokeDasharray: index.byId.get(l.target)?.confidence === 'potential' ? '5 4' : undefined,
+        },
+      })),
+    [layout, index],
+  );
+
+  const refit = useCallback(() => {
+    window.setTimeout(() => void fitView({ padding: 0.12, duration: 350, maxZoom: 1 }), 60);
+  }, [fitView]);
+
+  const setRoot = useCallback(
+    (id: string) => {
+      setRootId(id);
+      setCollapsed(defaultCollapsed(index.byId, id, DEFAULT_GENERATIONS));
+      setSelectedId(id);
+      refit();
+    },
+    [index, refit],
+  );
+
+  const results = useMemo(
+    () => (query.trim().length < 2 ? [] : data.people.filter((p) => matches(p, query)).slice(0, 8)),
+    [data, query],
+  );
+
+  const roots = useMemo(
+    () => data.people.filter((p) => !p.redacted && (p.fatherId || p.motherId)).sort((a, b) => a.name.localeCompare(b.name)),
+    [data],
+  );
+
+  const selected = selectedId ? index.byId.get(selectedId) : undefined;
+  const focusOn = (id: string) => {
+    const n = layout.nodes.find((x) => x.id === id);
+    if (n) void setCenter(n.x + NODE_W / 2, n.y + NODE_H / 2, { zoom: 1, duration: 350 });
+  };
+  // The chain of people from the chart's start person to `id` (or to a sibling of `id` shown beside them).
+  const pathTo = (id: string): string[] | null => {
+    const target = index.byId.get(id);
+    if (!target) return null;
+    const parentIds = (q: { fatherId?: string; motherId?: string }) => [q.fatherId, q.motherId].filter((x): x is string => !!x);
+    const seen = new Set<string>();
+    const dfs = (cur: string): string[] | null => {
+      if (seen.has(cur)) return null;
+      seen.add(cur);
+      const q = index.byId.get(cur);
+      if (!q) return null;
+      const beside = !!target.showInTree && cur !== id && parentIds(target).some((x) => parentIds(q).includes(x));
+      if (cur === id || beside) return [cur];
+      for (const par of parentIds(q)) {
+        const r = dfs(par);
+        if (r) return [cur, ...r];
+      }
+      return null;
+    };
+    return dfs(rootId);
+  };
+  const pendingFocus = useRef<string | null>(null);
+  useEffect(() => {
+    const id = pendingFocus.current;
+    if (id && layout.nodes.some((n) => n.id === id)) {
+      pendingFocus.current = null;
+      window.setTimeout(() => focusOn(id), 120);
+    }
+  });
+  const select = (id: string) => {
+    setSelectedId(id);
+    if (layout.nodes.some((n) => n.id === id)) return focusOn(id);
+    // Hidden in a collapsed branch: open that branch in the current chart and scroll to them.
+    const path = pathTo(id);
+    if (path) {
+      setCollapsed((prev) => {
+        const next = new Set(prev);
+        path.forEach((x) => x !== id && next.delete(x));
+        return next;
+      });
+      pendingFocus.current = id;
+    } else setRoot(id); // not connected to this chart's ancestors at all: start the chart from them
+  };
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <h1>{data.title}</h1>
+        <button className="search-btn" aria-label="Search people and documents" title="Search people and documents" onClick={() => { setMenuOpen(false); setSearchOpen(true); }}>
+          {'\u{1F50D}'}
+        </button>
+        <button className="burger" aria-label="Menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
+          {'\u2630'}
+        </button>
+        <div className={`topmenu${menuOpen ? ' open' : ''}`}>
+        <nav className="view-tabs" aria-label="Views">
+          {VIEW_LABELS.map(([v, label]) => (
+            <button key={v} className={view === v ? 'active' : ''} aria-pressed={view === v} onClick={() => { setMenuOpen(false); setView(v); if (v === 'journey') setJourneyList(true); if (v === 'tree') refit(); if (v === 'river' || v === 'professions') setSelectedId(null); }}>
+              {label}
+            </button>
+          ))}
+          {rootId !== data.defaultRoot && (
+            <button className="reset-root" onClick={() => { setMenuOpen(false); setRoot(data.defaultRoot); setSelectedId(null); }} title="Start the charts from the whole family again">
+              Reset root
+            </button>
+          )}
+        </nav>
+        {settingsMenu}
+        <AdminLink />
+        <LogoutLink />
+        </div>
+        {view === 'tree' && (
+        <div className="controls">
+          <label className="field">
+            <span>Start from</span>
+            <select value={rootId} onChange={(e) => setRoot(e.target.value)}>
+              {!roots.some((r) => r.id === rootId) && <option value={rootId}>{index.byId.get(rootId)?.name}</option>}
+              {data.mode === 'private' &&
+                data.people
+                  .filter((p) => p.living && !p.redacted)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} (living)
+                    </option>
+                  ))}
+              {roots
+                .filter((p) => !p.living)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} {p.birth?.date ? `(${p.birth.date.match(/\d{4}/)?.[0] ?? ''})` : ''}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <div className="search">
+            <input
+              type="search"
+              placeholder="Find a person…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Find a person"
+            />
+            {results.length > 0 && (
+              <ul className="results">
+                {results.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      onClick={() => {
+                        setQuery('');
+                        select(p.id);
+                      }}
+                    >
+                      {p.name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <button className="btn" onClick={() => { setCollapsed(new Set()); refit(); }}>Expand all</button>
+          <button className="btn" onClick={() => { setCollapsed(defaultCollapsed(index.byId, rootId, DEFAULT_GENERATIONS)); refit(); }}>
+            Reset
+          </button>
+          <button className="btn" onClick={() => void fitView({ padding: 0.12, duration: 350, maxZoom: 1 })}>Fit</button>
+        </div>
+        )}
+        {data.mode === 'private' && <span className="mode-pill" title="Full data incl. living people and private notes. Never deploy this view.">private · local only</span>}
+      </header>
+
+      <main className={selected && view !== 'journey' && view !== 'about' ? `main with-panel view-${view}` : 'main'}>
+        <FlowBackground />
+        {view === 'fan' && (
+          <FanChart index={index} rootId={rootId} selectedId={selectedId} onSelect={setSelectedId} />
+        )}
+        {view === 'river' && (
+          <TimeRiver data={data} index={index} lives={lives} sides={sides} selectedId={selectedId} onSelect={setSelectedId} />
+        )}
+        {view === 'about' && <About data={data} index={index} lives={lives} sides={sides} onGo={(v) => { setView(v); if (v === 'journey') setJourneyList(true); if (v === 'tree') refit(); }} onSearch={() => setSearchOpen(true)} />}
+        {view === 'religion' && <Religion people={data.people} selectedId={selectedId} onSelect={setSelectedId} />}
+        {view === 'professions' && <Professions index={index} lives={lives} sides={sides} selectedId={selectedId} onSelect={setSelectedId} onClearPerson={() => setSelectedId(null)} onOpenSource={setLightbox} />}
+        {view === 'map' && <MapView lives={lives} sides={sides} routeSettings={data.views?.routes} onSelect={setSelectedId} />}
+        {view === 'journey' && (
+          <Journey index={index} sides={sides} lives={lives} personId={selectedId} onPick={(id) => { setSelectedId(id); setJourneyList(false); }} showList={journeyList} onShowList={() => setJourneyList(true)} onOpenSource={setLightbox} onOpenProfessions={() => { setSelectedId(null); setView('professions'); }} onLocate={(id) => { setView('tree'); window.setTimeout(() => select(id), 150); }} />
+        )}
+        <div className="chart" style={view === 'tree' ? undefined : { display: 'none' }}>
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            nodesDraggable={false}
+            nodesConnectable={false}
+            elementsSelectable={false}
+            minZoom={0.1}
+            maxZoom={1.6}
+            fitView
+            fitViewOptions={{ padding: 0.12, maxZoom: 1 }}
+            proOptions={{ hideAttribution: true }}
+            onNodeClick={(_, node) => setSelectedId(node.id)}
+            onPaneClick={() => setSelectedId(null)}
+          >
+            <Background gap={24} />
+            <Controls showInteractive={false} />
+            <MiniMap pannable zoomable nodeColor={(n) => (n.data as { color?: string }).color ?? LINE_COLORS[0]} />
+          </ReactFlow>
+          <div className="legend">
+            <span><i style={{ background: LINE_COLORS[0] }} />paternal–paternal</span>
+            <span><i style={{ background: LINE_COLORS[1] }} />paternal–maternal</span>
+            <span><i style={{ background: LINE_COLORS[2] }} />maternal–paternal</span>
+            <span><i style={{ background: LINE_COLORS[3] }} />maternal–maternal</span>
+            <span className="dash">dashed / ? = potential</span>
+            <span>! = something to verify</span>
+          </div>
+        </div>
+
+        {selected && view !== 'journey' && view !== 'about' && (
+          <DetailPanel
+            person={selected}
+            data={data}
+            index={index}
+            onSelect={select}
+            onFind={view !== 'tree' ? (id) => { setView('tree'); window.setTimeout(() => select(id), 150); } : undefined}
+            onJourney={lives.some((l) => l.person.id === selected.id && l.events.length >= 2) ? (id) => { setSelectedId(id); setJourneyList(false); setView('journey'); } : undefined}
+            onOpenSource={setLightbox}
+            onClose={() => setSelectedId(null)}
+          />
+        )}
+      </main>
+      {searchOpen && (
+        <SiteSearch
+          data={data}
+          onClose={() => setSearchOpen(false)}
+          onPerson={(id) => {
+            if (view === 'journey') { setSelectedId(id); setJourneyList(false); }
+            else if (view === 'tree') select(id);
+            else setSelectedId(id);
+          }}
+          onSource={setLightbox}
+        />
+      )}
+
+      {lightbox && <Lightbox source={lightbox} index={index} onClose={() => setLightbox(null)} onPerson={select} />}
+    </div>
+  );
+}

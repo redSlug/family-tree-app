@@ -1,0 +1,30 @@
+# Checks. Runs on every pull request, and the Deploy workflow runs it before deploying. It never deploys itself.
+name: CI
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm run lint
+      - run: npm test
+      # Opens every page at phone and desktop width with a made-up sample family (no real data in CI) and fails on layout bugs.
+      - name: Screen check
+        timeout-minutes: 5
+        run: |
+          DATA_DIR=test/fixtures/sample-family npx tsx scripts/build-data.ts --mode=private
+          npx vite build
+          npm run screens

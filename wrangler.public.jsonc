@@ -1,0 +1,14 @@
+/**
+ * The public Worker: landing and join pages only. No access to the data bucket.
+ * DEFAULTS; scripts/provision.mjs writes the deploy config (names and ids).
+ */
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "family-tree",
+  "main": "worker/public/index.ts",
+  "compatibility_date": "2025-03-10",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "dev": { "port": 8791 }
+}

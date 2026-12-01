@@ -1,0 +1,145 @@
+# Creates (if missing) and updates the whole site on Cloudflare. Everything runs here; nothing is done from a laptop.
+# The secrets and variables it needs are listed in the design doc.
+#
+# Runs when you click "Run workflow", when the data repo tells it the data changed, and on pushes to main
+# ONLY once the repository variable DEPLOY_ENABLED is "true".
+name: Deploy
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  # The data repo sends this when the family data changes (see its notify workflow).
+  repository_dispatch:
+    types: [data-updated]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    if: github.event_name != 'push' || vars.DEPLOY_ENABLED == 'true'
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: checks
+    runs-on: ubuntu-latest
+    environment: production
+    # One deploy at a time, and never cancel one that is running.
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    env:
+      PUBLIC_NAME: ${{ secrets.PUBLIC_NAME }}
+      PRIVATE_NAME: ${{ secrets.PRIVATE_NAME }}
+      SUBDOMAIN: ${{ secrets.SUBDOMAIN }}
+    steps:
+      # This repo may be public, and so are its logs: hide the site's names and addresses wherever they would be printed.
+      - name: Hide site names in the logs
+        run: for v in "$SUBDOMAIN" "$PRIVATE_NAME" "$PUBLIC_NAME"; do [ -n "$v" ] && echo "::add-mask::$v"; done; true
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+
+      - name: Check that everything needed is set
+        env:
+          HAVE_CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          HAVE_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          missing=""
+          for name in PUBLIC_NAME PRIVATE_NAME SUBDOMAIN; do [ -n "${!name}" ] || missing="$missing $name"; done
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            have="HAVE_$name"; [ "${!have}" = "true" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then echo "::error::Not set:$missing. See the design doc."; exit 1; fi
+
+      - name: Create the buckets and databases if missing, and write the deploy configs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ACCESS_ENABLED: ${{ vars.ACCESS_ENABLED }}
+          # Comments and photos from relatives: off (default), comments, or on. Set as a repository variable.
+          CONTRIBUTIONS: ${{ vars.CONTRIBUTIONS }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          OAUTH_GOOGLE_CLIENT_ID: ${{ secrets.OAUTH_GOOGLE_CLIENT_ID }}
+          OAUTH_GOOGLE_CLIENT_SECRET: ${{ secrets.OAUTH_GOOGLE_CLIENT_SECRET }}
+        run: node scripts/provision.mjs
+
+      # The local-only fake sign-in must never be deployed.
+      - name: Check that the fake sign-in switch is not in the deploy configs
+        run: |
+          if grep -q DEV_LOGIN .wrangler-public.json .wrangler-private.json; then echo "::error::DEV_LOGIN must never be deployed."; exit 1; fi
+
+      - name: Build the app (the family data and photos are not part of it; they live in the private bucket)
+        run: npm run build:app
+
+      # Only the three small data files, and only when they differ from what the bucket already holds. Photos are never touched here.
+      - name: Check out the family data
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/family-tree-data
+          token: ${{ secrets.DATA_REPO_TOKEN }}
+          path: family-tree-data
+      - name: Upload changed data files
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          for f in family.json scopes.json history.json; do
+            if npx wrangler r2 object get "family-tree-data/$f" --file "/tmp/live-$f" --remote >/dev/null 2>&1 && cmp -s "/tmp/live-$f" "family-tree-data/$f"; then
+              echo "$f is unchanged"
+            else
+              echo "uploading $f"
+              npx wrangler r2 object put "family-tree-data/$f" --file "family-tree-data/$f" --content-type application/json --remote
+            fi
+          done
+          # Which data repo commit is live, shown in Settings as the data build.
+          printf '{"commit":"%s"}\n' "$(git -C family-tree-data rev-parse --short HEAD)" > /tmp/data-version.json
+          if npx wrangler r2 object get "family-tree-data/data-version.json" --file /tmp/live-data-version.json --remote >/dev/null 2>&1 && cmp -s /tmp/live-data-version.json /tmp/data-version.json; then
+            echo "data-version.json is unchanged"
+          else
+            echo "uploading data-version.json: $(cat /tmp/data-version.json)"
+            npx wrangler r2 object put "family-tree-data/data-version.json" --file /tmp/data-version.json --content-type application/json --remote
+          fi
+
+      - name: Deploy the private Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy -c .wrangler-private.json
+      # The admin email is stored as a Worker secret, never in a file.
+      - name: Give the private Worker the admin email
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+        run: printf '%s' "$ADMIN_EMAIL" | npx wrangler secret put ADMIN_EMAIL -c .wrangler-private.json
+
+      - name: Deploy the public Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy -c .wrangler-public.json
+
+      # A brand-new Worker's address can take a few seconds to go live, so retry for about 90 seconds.
+      - name: Smoke test
+        run: |
+          PUB="https://$PUBLIC_NAME.$SUBDOMAIN.workers.dev"
+          PRIV="https://$PRIVATE_NAME.$SUBDOMAIN.workers.dev"
+          expect() { # url, then the accepted status codes (a signed-out visitor gets 302 to the Access login, or 401 from the Worker)
+            url=$1; shift
+            for attempt in $(seq 1 18); do
+              code=$(curl -s -o /dev/null -w '%{http_code}' "$url" || true)
+              echo "attempt $attempt: $url answered $code"
+              for want in "$@"; do [ "$code" = "$want" ] && return 0; done
+              sleep 5
+            done
+            echo "::error::$url should answer $* but answered $code"; exit 1
+          }
+          expect "$PUB/" 200
+          expect "$PRIV/data/tree.json" 302 401
+          expect "$PRIV/data/tree-admin.json" 302 401
+          expect "$PRIV/media/anything.webp" 302 401

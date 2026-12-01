@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS users (email TEXT PRIMARY KEY, layer TEXT NOT NULL, added_at TEXT NOT NULL DEFAULT (datetime('now')))

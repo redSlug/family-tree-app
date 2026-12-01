@@ -1,0 +1,120 @@
+{
+  "kinds": [
+    {
+      "name": "War",
+      "color": "#a33a3a"
+    },
+    {
+      "name": "Disaster",
+      "color": "#b4540a"
+    },
+    {
+      "name": "Economy",
+      "color": "#5d6b7a"
+    },
+    {
+      "name": "Migration",
+      "color": "#2f62a8"
+    },
+    {
+      "name": "Treaties & policy",
+      "color": "#7a4a8a"
+    },
+    {
+      "name": "Indigenous",
+      "color": "#2f8f6b"
+    },
+    {
+      "name": "LGBT",
+      "color": "#c0407a"
+    },
+    {
+      "name": "Transgender",
+      "color": "#2a8fb8"
+    },
+    {
+      "name": "Workers' rights",
+      "color": "#8a6d1f"
+    },
+    {
+      "name": "Civil rights",
+      "color": "#3a4aa8"
+    },
+    {
+      "name": "Women's rights",
+      "color": "#a8483a"
+    },
+    {
+      "name": "Children's rights",
+      "color": "#6f7f2a"
+    },
+    {
+      "name": "Inventions",
+      "color": "#0f7f7f"
+    }
+  ],
+  "events": [
+    {
+      "name": "American Civil War",
+      "start": 1861,
+      "end": 1865,
+      "kind": "War"
+    },
+    {
+      "name": "First World War",
+      "start": 1914,
+      "end": 1918,
+      "kind": "War"
+    },
+    {
+      "name": "Great Depression",
+      "start": 1929,
+      "end": 1939,
+      "kind": "Economy"
+    },
+    {
+      "name": "Second World War",
+      "start": 1939,
+      "end": 1945,
+      "kind": "War"
+    },
+    {
+      "name": "Dust Bowl",
+      "start": 1930,
+      "end": 1936,
+      "kind": "Disaster"
+    },
+    {
+      "name": "Ellis Island opens",
+      "start": 1892,
+      "end": 1892,
+      "kind": "Migration"
+    },
+    {
+      "name": "Telephone",
+      "start": 1876,
+      "end": 1876,
+      "kind": "Inventions"
+    },
+    {
+      "name": "Women's suffrage (19th Amendment)",
+      "start": 1920,
+      "end": 1920,
+      "kind": "Women's rights"
+    }
+  ],
+  "headlines": [
+    {
+      "year": 1906,
+      "text": "An earthquake and fire destroy much of San Francisco."
+    },
+    {
+      "year": 1929,
+      "text": "The stock market crashes."
+    },
+    {
+      "year": 1969,
+      "text": "People walk on the Moon."
+    }
+  ]
+}

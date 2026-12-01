@@ -1,0 +1,12 @@
+{
+  "_comment": "The Cloudflare Access policy for the private Worker, as code. scripts/provision.mjs applies it in CI. The admin email comes from the ADMIN_EMAIL secret, never from this file. Anyone with a Google account may sign in; the Worker itself shows data only to the admin and to people approved on the admin page, and refuses everyone else.",
+  "application": {
+    "name": "Family Tree members",
+    "session_duration": "720h",
+    "app_launcher_visible": false
+  },
+  "policies": [
+    { "name": "Admin", "decision": "allow", "includes": ["admin-email"] },
+    { "name": "Any Google account (the Worker decides who sees data)", "decision": "allow", "includes": ["everyone"] }
+  ]
+}

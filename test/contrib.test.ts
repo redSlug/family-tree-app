@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { handleContrib, LIMITS, pictureType, type ContribEnv } from '../worker/private/contrib';
+import type { View } from '../worker/shared/views';
+
+/** An in-memory stand-in for the D1 tables the comments and photos code uses. */
+function fakeDb(seed: { users?: Array<{ email: string; can_contribute: number }>; comments?: any[]; uploads?: any[]; commentsToday?: number } = {}) {
+  const users = seed.users ?? [];
+  const comments: any[] = seed.comments ?? [];
+  const uploads: any[] = seed.uploads ?? [];
+  let nextId = comments.length + 1;
+  const run = (sql: string, a: unknown[]) => {
+    if (sql.startsWith('SELECT can_contribute FROM users')) return users.find((u) => u.email === a[0]) ?? null;
+    if (sql.startsWith('SELECT COUNT(*) AS n FROM comments')) return { n: seed.commentsToday ?? comments.filter((c) => c.author === a[0]).length };
+    if (sql.startsWith('SELECT COUNT(*) AS n FROM uploads')) return { n: uploads.filter((u) => u.author === a[0]).length };
+    if (sql.startsWith('INSERT INTO comments')) return comments.push({ id: nextId++, person_id: a[0], author: a[1], body: a[2], created_at: '2026-01-01 00:00:00', removed: 0 });
+    if (sql.startsWith('SELECT id, person_id, author, body, created_at FROM comments WHERE person_id')) return comments.filter((c) => c.person_id === a[0] && !c.removed);
+    if (sql.startsWith('SELECT author FROM comments')) return comments.find((c) => String(c.id) === String(a[0]) && !c.removed) ?? null;
+    if (sql.startsWith('UPDATE comments SET removed')) return comments.filter((c) => String(c.id) === String(a[0])).forEach((c) => (c.removed = 1));
+    if (sql.startsWith('SELECT author FROM uploads')) return uploads.find((u) => u.id === a[0] && !u.removed) ?? null;
+    if (sql.startsWith('UPDATE uploads SET removed')) return uploads.filter((u) => u.id === a[0]).forEach((u) => (u.removed = 1));
+    if (sql.startsWith('SELECT * FROM uploads WHERE id')) return uploads.find((u) => u.id === a[0] && !u.removed) ?? null;
+    if (sql.startsWith('SELECT * FROM uploads WHERE person_id')) return uploads.filter((u) => u.person_id === a[0] && !u.removed);
+    if (sql.startsWith('INSERT INTO uploads')) return uploads.push({ id: a[0], person_id: a[1], author: a[2], title: a[3], date: a[4], place: a[5], description: a[6], living: a[7], ext: a[8], bytes: a[9], created_at: '2026-01-01 00:00:00', removed: 0 });
+    throw new Error(`unexpected SQL: ${sql}`);
+  };
+  const stmt = (sql: string, a: unknown[] = []) => ({
+    bind: (...b: unknown[]) => stmt(sql, b),
+    first: async () => run(sql, a),
+    all: async () => ({ results: run(sql, a) }),
+    run: async () => (run(sql, a), {}),
+  });
+  return { db: { prepare: (sql: string) => stmt(sql) } as unknown as D1Database, comments, uploads };
+}
+function fakeBucket() {
+  const files = new Map<string, Uint8Array>();
+  return { bucket: { put: async (k: string, v: Uint8Array) => void files.set(k, v), get: async (k: string) => (files.has(k) ? { body: files.get(k) } : null) } as unknown as R2Bucket, files };
+}
+/** A viewer on one family side: may see Ann and Bob, not Cara (other side) or anyone living. */
+const sideView = { members: new Set(['ann-example', 'bob-example']) } as unknown as View;
+const adminView = { members: new Set(['ann-example', 'bob-example', 'cara-sample', 'living-1']) } as unknown as View;
+const admin = { email: 'boss@example.test', layer: 'admin' };
+const kin = { email: 'kin@example.test', layer: 'side-a' };
+const other = { email: 'other@example.test', layer: 'side-a' };
+const ORIGIN = 'https://site.test';
+const postJson = (path: string, body: unknown, origin = ORIGIN) => new Request(ORIGIN + path, { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const get = (path: string) => new Request(ORIGIN + path);
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8]);
+const photoForm = (person: string, extra: Record<string, string> = {}, file: Uint8Array = JPEG) => {
+  const f = new FormData();
+  f.set('person', person);
+  f.set('title', 'Farm in 1910');
+  for (const [k, v] of Object.entries(extra)) f.set(k, v);
+  f.set('file', new File([file], 'a.jpg', { type: 'image/jpeg' }));
+  f.set('thumb', new File([file], 'a.thumb.jpg', { type: 'image/jpeg' }));
+  return new Request(ORIGIN + '/api/photos', { method: 'POST', headers: { origin: ORIGIN }, body: f });
+};
+const env = (mode: string | undefined, db: D1Database, bucket = fakeBucket().bucket): ContribEnv => ({ DB: db, DATA: bucket, CONTRIBUTIONS: mode });
+
+test('with the switch off only the admin can add; with "comments" relatives can comment but nobody but the admin adds photos', async () => {
+  const { db } = fakeDb({ users: [{ email: kin.email, can_contribute: 1 }] });
+  assert.equal((await handleContrib(postJson('/api/comments', { person: 'ann-example', body: 'Hi' }), env(undefined, db), kin, sideView))!.status, 403);
+  assert.equal((await handleContrib(postJson('/api/comments', { person: 'ann-example', body: 'Hi' }), env(undefined, db), admin, adminView))!.status, 200);
+  assert.equal((await handleContrib(postJson('/api/comments', { person: 'ann-example', body: 'Hi' }), env('comments', db), kin, sideView))!.status, 200);
+  assert.equal((await handleContrib(photoForm('ann-example'), env('comments', db), kin, sideView))!.status, 403);
+});
+
+test('with the switch on any approved relative can comment, but photos need the admin\'s tick', async () => {
+  const { db } = fakeDb({ users: [{ email: other.email, can_contribute: 0 }] });
+  assert.equal((await handleContrib(postJson('/api/comments', { person: 'ann-example', body: 'Hi' }), env('on', db), other, sideView))!.status, 200);
+  assert.equal((await handleContrib(photoForm('ann-example'), env('on', db), other, sideView))!.status, 403);
+});
+
+test('a family side never sees, or adds to, people outside its view (the other side, living people)', async () => {
+  const { db } = fakeDb({ users: [{ email: kin.email, can_contribute: 1 }], comments: [{ id: 1, person_id: 'cara-sample', author: admin.email, body: 'Other side', created_at: 'x', removed: 0 }] });
+  const res = await handleContrib(get('/api/comments?person=cara-sample'), env('on', db), kin, sideView);
+  assert.deepEqual(await res!.json(), { items: [] });
+  assert.equal((await handleContrib(postJson('/api/comments', { person: 'cara-sample', body: 'Hi' }), env('on', db), kin, sideView))!.status, 404);
+  assert.equal((await handleContrib(postJson('/api/comments', { person: 'living-1', body: 'Hi' }), env('on', db), kin, sideView))!.status, 404);
+  assert.equal((await handleContrib(photoForm('cara-sample'), env('on', db), kin, sideView))!.status, 404);
+});
+
+test('a photo marked "shows someone alive today" is for the admin only, in the list and as a file', async () => {
+  const { db, uploads } = fakeDb({ users: [{ email: kin.email, can_contribute: 1 }] });
+  const { bucket } = fakeBucket();
+  assert.equal((await handleContrib(photoForm('ann-example', { living: '1' }), env('on', db, bucket), kin, sideView))!.status, 200);
+  const id = uploads[0].id;
+  assert.deepEqual((await (await handleContrib(get('/api/photos?person=ann-example'), env('on', db, bucket), kin, sideView))!.json()).items, []);
+  assert.equal((await handleContrib(get(`/photos/${id}.jpg`), env('on', db, bucket), kin, sideView))!.status, 404);
+  assert.equal((await (await handleContrib(get('/api/photos?person=ann-example'), env('on', db, bucket), admin, adminView))!.json()).items.length, 1);
+  assert.equal((await handleContrib(get(`/photos/${id}.jpg`), env('on', db, bucket), admin, adminView))!.status, 200);
+});
+
+test('an ordinary photo is visible to the same side and served only to viewers who may see its person', async () => {
+  const { db, uploads } = fakeDb({ users: [{ email: kin.email, can_contribute: 1 }] });
+  const { bucket } = fakeBucket();
+  await handleContrib(photoForm('bob-example'), env('on', db, bucket), kin, sideView);
+  const id = uploads[0].id;
+  assert.equal((await handleContrib(get(`/photos/${id}.thumb.jpg`), env('on', db, bucket), other, sideView))!.status, 200);
+  const otherSide = { members: new Set(['cara-sample']) } as unknown as View;
+  assert.equal((await handleContrib(get(`/photos/${id}.jpg`), env('on', db, bucket), other, otherSide))!.status, 404);
+});
+
+test('changes from another website are refused, and only real pictures are kept', async () => {
+  const { db } = fakeDb({ users: [{ email: kin.email, can_contribute: 1 }] });
+  assert.equal((await handleContrib(postJson('/api/comments', { person: 'ann-example', body: 'Hi' }, 'https://evil.test'), env('on', db), kin, sideView))!.status, 403);
+  const notPicture = new TextEncoder().encode('<script>alert(1)</script>');
+  assert.equal((await handleContrib(photoForm('ann-example', {}, notPicture), env('on', db), kin, sideView))!.status, 415);
+  assert.equal(pictureType(JPEG), 'jpg');
+  assert.equal(pictureType(notPicture), null);
+});
+
+test('only the author or the admin can remove something', async () => {
+  const { db, comments } = fakeDb({ users: [{ email: kin.email, can_contribute: 1 }, { email: other.email, can_contribute: 1 }] });
+  await handleContrib(postJson('/api/comments', { person: 'ann-example', body: 'Mine' }), env('on', db), kin, sideView);
+  const del = (who: typeof kin, view: View) => handleContrib(new Request(`${ORIGIN}/api/comments?id=1`, { method: 'DELETE', headers: { origin: ORIGIN } }), env('on', db), who, view);
+  assert.equal((await del(other, sideView))!.status, 403);
+  assert.equal((await del(kin, sideView))!.status, 200);
+  assert.equal(comments[0].removed, 1);
+});
+
+test('limits: comment length and comments per day (the admin is not limited)', async () => {
+  const long = 'x'.repeat(LIMITS.commentChars + 1);
+  const { db } = fakeDb({ users: [{ email: kin.email, can_contribute: 1 }] });
+  assert.equal((await handleContrib(postJson('/api/comments', { person: 'ann-example', body: long }), env('on', db), kin, sideView))!.status, 400);
+  const busy = fakeDb({ users: [{ email: kin.email, can_contribute: 1 }], commentsToday: LIMITS.commentsPerDay });
+  assert.equal((await handleContrib(postJson('/api/comments', { person: 'ann-example', body: 'Hi' }), env('on', busy.db), kin, sideView))!.status, 429);
+  assert.equal((await handleContrib(postJson('/api/comments', { person: 'ann-example', body: 'Hi' }), env('on', busy.db), admin, adminView))!.status, 200);
+});
