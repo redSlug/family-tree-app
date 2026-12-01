@@ -16,3 +16,7 @@ out/
 .DS_Store
 .wrangler-*.json
 .wrangler/
+
+# Desktop screenshots moved here for review (may contain private data)
+screenshots/
+trash/
