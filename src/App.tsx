@@ -244,6 +244,13 @@ function Tree({ data, settingsMenu }: { data: TreeData; settingsMenu: React.Reac
       pendingFocus.current = id;
     } else setRoot(id); // not connected to this chart's ancestors at all: start the chart from them
   };
+  // Opening a person from search or from a record: only the Tree tab re-centres the chart. The chart is hidden on the other tabs,
+  // and moving a zero-size chart gives it a NaN viewport that crashes the whole page.
+  const openPerson = (id: string) => {
+    if (view === 'journey') { setSelectedId(id); setJourneyList(false); }
+    else if (view === 'tree') select(id);
+    else setSelectedId(id);
+  };
 
   return (
     <div className="app">
@@ -392,16 +399,12 @@ function Tree({ data, settingsMenu }: { data: TreeData; settingsMenu: React.Reac
         <SiteSearch
           data={data}
           onClose={() => setSearchOpen(false)}
-          onPerson={(id) => {
-            if (view === 'journey') { setSelectedId(id); setJourneyList(false); }
-            else if (view === 'tree') select(id);
-            else setSelectedId(id);
-          }}
+          onPerson={openPerson}
           onSource={setLightbox}
         />
       )}
 
-      {lightbox && <Lightbox source={lightbox} index={index} onClose={() => setLightbox(null)} onPerson={select} />}
+      {lightbox && <Lightbox source={lightbox} index={index} onClose={() => setLightbox(null)} onPerson={openPerson} />}
     </div>
   );
 }
