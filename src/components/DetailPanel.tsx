@@ -1,5 +1,5 @@
 import { Contribute } from './Contribute';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { asset, lifespan, webUrl, type Index } from '../lib';
 import type { DatePlace, Person, Source, TreeData } from '../types';
 
@@ -23,14 +23,23 @@ function placeLine(dp?: DatePlace): string {
 
 export function DetailPanel({ person: p, index, onSelect, onFind, onJourney, onOpenSource, onClose }: Props) {
   const panelRef = useRef<HTMLElement>(null);
+  const [full, setFull] = useState(false); // the page filling the screen instead of the side panel
   useEffect(() => {
     if (panelRef.current) panelRef.current.scrollTop = 0;
   }, [p.id]); // a newly picked person starts at the top, not wherever the last one was scrolled to
+  useEffect(() => {
+    if (!full) return;
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setFull(false);
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [full]);
+  const panelClass = full ? 'panel full' : 'panel';
+  const expand = () => setFull((v) => !v);
 
   if (p.redacted) {
     return (
-      <aside className="panel" ref={panelRef}>
-        <PanelHeader onClose={onClose} title="Living relative" sub="" />
+      <aside className={panelClass} ref={panelRef}>
+        <PanelHeader onClose={onClose} title="Living relative" sub="" full={full} onExpand={expand} />
         <p className="muted">Details about living people are hidden on the shared tree.</p>
         {onFind && (
           <button className="btn" onClick={() => onFind(p.id)}>
@@ -96,8 +105,8 @@ export function DetailPanel({ person: p, index, onSelect, onFind, onJourney, onO
   const alone = !father && !mother && spouseIds.size === 0 && kids.length === 0 && extra.every(([, l]) => l.length === 0);
 
   return (
-    <aside className="panel" ref={panelRef}>
-      <PanelHeader onClose={onClose} title={p.name} sub={lifespan(p)} />
+    <aside className={panelClass} ref={panelRef}>
+      <PanelHeader onClose={onClose} title={p.name} sub={lifespan(p)} full={full} onExpand={expand} />
 
       <div className="badges">
         {p.living && <span className="pn-badge">living</span>}
@@ -252,16 +261,21 @@ export function DetailPanel({ person: p, index, onSelect, onFind, onJourney, onO
   );
 }
 
-function PanelHeader({ title, sub, onClose }: { title: string; sub: string; onClose: () => void }) {
+function PanelHeader({ title, sub, onClose, full, onExpand }: { title: string; sub: string; onClose: () => void; full: boolean; onExpand: () => void }) {
   return (
     <div className="panel-head">
       <div>
         <h2>{title}</h2>
         {sub && <div className="muted">{sub}</div>}
       </div>
-      <button className="icon-btn" aria-label="Close details" onClick={onClose}>
-        ×
-      </button>
+      <div className="panel-btns">
+        <button className="icon-btn" aria-label={full ? 'Back to the small view' : 'Expand to full screen'} title={full ? 'Back to the small view (Esc)' : 'Expand to full screen'} aria-pressed={full} onClick={onExpand}>
+          {full ? '\u2921' : '\u2922'}
+        </button>
+        <button className="icon-btn" aria-label="Close details" onClick={onClose}>
+          ×
+        </button>
+      </div>
     </div>
   );
 }

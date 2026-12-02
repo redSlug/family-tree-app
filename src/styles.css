@@ -2108,3 +2108,28 @@ button.ab-tile { cursor: pointer; }
 @keyframes mv-route-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes mv-route-out { from { opacity: 1; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .mv-route, .mv-route.leaving { animation: none; } }
+
+/* ---------- softer person panel, and the full-screen view of it ---------- */
+.panel {
+  margin: 10px 10px 10px 0;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+.panel-btns { display: flex; gap: 4px; align-items: flex-start; flex: none; }
+.panel.full {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  width: auto;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  /* keep lines readable: the text stays in a centred column however wide the screen is */
+  padding: 20px max(18px, calc((100vw - 780px) / 2)) 40px;
+}
+@media (max-width: 800px) {
+  .panel { margin: 0 8px 8px; width: auto; }
+  .panel.full { margin: 0; }
+}
