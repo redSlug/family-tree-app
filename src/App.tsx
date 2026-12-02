@@ -244,11 +244,12 @@ function Tree({ data, settingsMenu }: { data: TreeData; settingsMenu: React.Reac
       pendingFocus.current = id;
     } else setRoot(id); // not connected to this chart's ancestors at all: start the chart from them
   };
-  // Opening a person from search or from a record: only the Tree tab re-centres the chart. The chart is hidden on the other tabs,
-  // and moving a zero-size chart gives it a NaN viewport that crashes the whole page.
+  // Opening a person from search or from a record. Only the Tree tab re-centres the chart: it is hidden on the other tabs,
+  // and moving a zero-size chart gives it a NaN viewport that crashes the whole page. About has no person page, so go to the tree.
   const openPerson = (id: string) => {
     if (view === 'journey') { setSelectedId(id); setJourneyList(false); }
     else if (view === 'tree') select(id);
+    else if (view === 'about') { setView('tree'); window.setTimeout(() => select(id), 150); }
     else setSelectedId(id);
   };
 
