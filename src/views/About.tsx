@@ -13,6 +13,8 @@ interface Props {
   onSearch: () => void;
 }
 
+const BLOG_URL = 'https://www.bradleydettmer.me/blog/searching-for-morningstar';
+
 /** The landing page: how big the tree is, for what this viewer can see, with each number leading into the view behind it. */
 export function About({ data, index, lives, sides, onGo, onSearch }: Props) {
   const s = useMemo(() => {
@@ -57,8 +59,15 @@ export function About({ data, index, lives, sides, onGo, onSearch }: Props) {
   return (
     <div className="view ab">
       <div className="ab-inner">
-        <h1 className="ab-title">About</h1>
-        <p className="muted ab-sub">{data.title}</p>
+        <div className="ab-head">
+          <div className="ab-head-text">
+            <h1 className="ab-title">About</h1>
+            <p className="muted ab-sub">{data.title}</p>
+          </div>
+          <a className="ab-story" href={BLOG_URL} target="_blank" rel="noopener noreferrer">
+            How this was built <span aria-hidden="true">{'↗'}</span>
+          </a>
+        </div>
 
         <section className="ab-hero">
           <div className="ab-big">
