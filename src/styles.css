@@ -1140,12 +1140,16 @@ button:focus-visible {
 }
 
 /* ---------- Fan chart ---------- */
-.fan-scroll { flex: 1; min-height: 0; display: flex; overflow: auto; }
+.fan-scroll { flex: 1; min-height: 0; display: flex; overflow: hidden; touch-action: none; cursor: grab; user-select: none; }
+.fan-scroll.dragging { cursor: grabbing; }
 .fan-svg {
   flex: 1;
   min-height: 0;
   width: 100%;
+  height: 100%;
 }
+.fan-zoom { display: inline-flex; gap: 4px; align-items: center; }
+.fan-zoom .btn { padding: 4px 9px; font-size: 12.5px; min-width: 30px; }
 .fan-ring {
   fill: none;
   stroke: var(--border);
@@ -1899,8 +1903,8 @@ html, body { overflow-x: hidden; }
   .main.with-panel > .panel { flex: 0 1 42%; }
 
   /* --- Fan chart --- */
-  /* Fan chart: drawn big enough to read the names, and scrolled instead of shrunk. */
-  .fan-svg { flex: none; width: 1000px; height: 1000px; margin: auto; }
+  /* Fan chart: fills viewport and pans/zooms smoothly inside its own frame. */
+  .fan-svg { width: 100%; height: 100%; }
   /* Fan chart on phones: with a person open, they get half the screen and the chart the other half, centered on them. */
   .main.with-panel.view-fan > .view { flex: 1 1 0; min-height: 0; }
   .main.with-panel.view-fan > .panel { flex: 0 0 50%; }
@@ -2109,6 +2113,12 @@ html, body { overflow-x: hidden; }
 .ct-meta .ct-remove { margin-left: auto; }
 .ct-new { display: grid; gap: 8px; margin-top: 10px; }
 .ct-new .btn { justify-self: start; }
+.ct-action-photo { background: color-mix(in srgb, var(--sib) 14%, var(--surface)); border-color: color-mix(in srgb, var(--sib) 48%, var(--border)); color: var(--sib); font-weight: 600; }
+.ct-action-photo:hover { background: color-mix(in srgb, var(--sib) 22%, var(--surface)); }
+
+/* Pinned contribute drawer above Journey nav bar (Design 1). */
+.jr-cta-drawer { margin-top: 8px; max-height: 44vh; overflow: auto; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); }
+.jr-drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--border); font-size: 13.5px; }
 
 /* Links that back up a fact: under the chapter text in a Journey, and under the fact in a person's details. */
 .jr-links { font-size: 13px; color: var(--muted); }

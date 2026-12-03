@@ -1,17 +1,42 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Source } from '../types';
 
-/** What the server says about the signed-in person (only the hosted site has /api/me; locally this stays null and nothing shows). */
-interface Me {
+/** What the server says about the signed-in person (hosted site reads /api/me; Vite dev falls back to a local preview stub). */
+export interface ContribMe {
   layer: string;
   contributions: 'off' | 'comments' | 'on';
   can: { comment: boolean; photo: boolean };
+  /** True only in local Vite dev when no Worker backend is serving /api/me */
+  localPreview?: boolean;
 }
-let mePromise: Promise<Me | null> | undefined;
-const loadMe = () =>
+
+const LOCAL_PREVIEW_ME: ContribMe = {
+  layer: 'admin',
+  contributions: 'on',
+  can: { comment: true, photo: true },
+  localPreview: true,
+};
+
+let mePromise: Promise<ContribMe | null> | undefined;
+export const loadContribMe = () =>
   (mePromise ??= fetch('/api/me', { credentials: 'same-origin' })
-    .then((r) => (r.ok ? r.json() : null))
-    .catch(() => null) as Promise<Me | null>);
+    .then((r) => (r.ok ? (r.json() as Promise<ContribMe>) : null))
+    .catch(() => null)
+    .then((me) => me ?? (import.meta.env.DEV ? LOCAL_PREVIEW_ME : null)));
+
+export function useContribMe(): ContribMe | null {
+  const [me, setMe] = useState<ContribMe | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadContribMe().then((v) => {
+      if (live) setMe(v);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  return me;
+}
 
 interface Comment { id: number; by: string; mine: boolean; body: string; created: string }
 interface Photo { id: string; by: string; mine: boolean; title: string; date: string | null; place: string | null; description: string | null; living: boolean; created: string; src: string; thumb: string }
@@ -42,21 +67,38 @@ async function shrink(file: File, max: number, quality: number): Promise<Blob> {
   }
 }
 
+interface ContributeProps {
+  personId: string;
+  personName: string;
+  onOpenSource: (s: Source) => void;
+  /** Increment to scroll to the photo picker and trigger it */
+  photoSignal?: number;
+  /** Increment to scroll to the comment box and focus it */
+  commentSignal?: number;
+  /** Report live comment/photo counts back to a parent header bar */
+  onCounts?: (counts: { photos: number; comments: number }) => void;
+}
+
 /** Comments and photos relatives have added to this person, and the boxes to add more (when the admin has turned that on for you). */
-export function Contribute({ personId, personName, onOpenSource }: { personId: string; personName: string; onOpenSource: (s: Source) => void }) {
-  const [me, setMe] = useState<Me | null>(null);
+export function Contribute({ personId, personName, onOpenSource, photoSignal = 0, commentSignal = 0, onCounts }: ContributeProps) {
+  const me = useContribMe();
   const [comments, setComments] = useState<Comment[]>([]);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [draft, setDraft] = useState<{ file: File; preview: string } | null>(null);
   const [meta, setMeta] = useState({ title: '', date: '', place: '', description: '', living: false });
 
-  useEffect(() => {
-    void loadMe().then(setMe);
-  }, []);
+  const sectionRef = useRef<HTMLElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const commentBoxRef = useRef<HTMLTextAreaElement>(null);
+  const lastPhotoSig = useRef(photoSignal);
+  const lastCommentSig = useRef(commentSignal);
+
   const refresh = useCallback(async () => {
+    if (me?.localPreview) return;
     const get = async <T,>(path: string): Promise<T[]> => {
       const r = await fetch(`${path}?person=${encodeURIComponent(personId)}`).catch(() => null);
       return r?.ok ? ((await r.json()) as { items: T[] }).items : [];
@@ -64,14 +106,34 @@ export function Contribute({ personId, personName, onOpenSource }: { personId: s
     const [c, p] = await Promise.all([get<Comment>('/api/comments'), get<Photo>('/api/photos')]);
     setComments(c);
     setPhotos(p);
-  }, [personId]);
+  }, [personId, me?.localPreview]);
+
   useEffect(() => {
     if (!me) return;
     setText('');
     setDraft(null);
     setError('');
+    setNotice('');
     void refresh();
   }, [me, refresh]);
+
+  useEffect(() => {
+    onCounts?.({ photos: photos.length, comments: comments.length });
+  }, [photos.length, comments.length, onCounts]);
+
+  useEffect(() => {
+    if (photoSignal === lastPhotoSig.current) return;
+    lastPhotoSig.current = photoSignal;
+    sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.setTimeout(() => fileRef.current?.click(), 180);
+  }, [photoSignal]);
+
+  useEffect(() => {
+    if (commentSignal === lastCommentSig.current) return;
+    lastCommentSig.current = commentSignal;
+    commentBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    window.setTimeout(() => commentBoxRef.current?.focus(), 200);
+  }, [commentSignal]);
 
   if (!me) return null;
   const isAdmin = me.layer === 'admin';
@@ -93,11 +155,47 @@ export function Contribute({ personId, personName, onOpenSource }: { personId: s
       setBusy(false);
     }
   };
+
   const post = async () => {
+    if (me.localPreview) {
+      const body = text.trim();
+      if (!body) return;
+      setComments((prev) => [
+        ...prev,
+        { id: Date.now(), by: 'you (preview)', mine: true, body, created: new Date().toISOString().slice(0, 19).replace('T', ' ') },
+      ]);
+      setText('');
+      setNotice('Local preview only — comments save permanently on the live site.');
+      return;
+    }
     if (await send('POST', '/api/comments', JSON.stringify({ person: personId, body: text }), true)) setText('');
   };
+
   const upload = async () => {
     if (!draft) return;
+    if (me.localPreview) {
+      const url = draft.preview;
+      setPhotos((prev) => [
+        ...prev,
+        {
+          id: `local-${Date.now()}`,
+          by: 'you (preview)',
+          mine: true,
+          title: meta.title || 'Photo',
+          date: meta.date || null,
+          place: meta.place || null,
+          description: meta.description || null,
+          living: meta.living,
+          created: new Date().toISOString().slice(0, 19).replace('T', ' '),
+          src: url,
+          thumb: url,
+        },
+      ]);
+      setDraft(null);
+      setMeta({ title: '', date: '', place: '', description: '', living: false });
+      setNotice('Local preview only — uploaded photos save permanently on the live site.');
+      return;
+    }
     setBusy(true);
     try {
       const [big, small] = await Promise.all([shrink(draft.file, 1800, 0.85), shrink(draft.file, 420, 0.8)]);
@@ -121,8 +219,10 @@ export function Contribute({ personId, personName, onOpenSource }: { personId: s
     }
   };
 
+  const photoHref = (url: string) => (url.startsWith('blob:') || url.startsWith('http') || url.startsWith('/') ? url : `/${url}`);
+
   return (
-    <section className="section ct">
+    <section className="section ct" ref={sectionRef}>
       <h3>Photos from relatives{photos.length ? ` (${photos.length})` : ''}</h3>
       {photos.length > 0 && (
         <div className="thumbs">
@@ -135,11 +235,18 @@ export function Contribute({ personId, personName, onOpenSource }: { personId: s
                   onOpenSource({ id: `upload-${ph.id}`, title: ph.title, type: 'photo', image: '', src: ph.src, thumb: ph.thumb, people: [personId], date: ph.date ?? undefined, place: ph.place ?? undefined, summary: [ph.description, `Added by ${ph.by}, ${when(ph.created)}.`].filter(Boolean).join(' ') })
                 }
               >
-                <img src={`/${ph.thumb}`} alt="" loading="lazy" />
+                <img src={photoHref(ph.thumb)} alt="" loading="lazy" />
                 <span>{ph.title}{ph.living ? ' (admin only)' : ''}</span>
               </button>
               {(ph.mine || isAdmin) && (
-                <button className="link ct-remove" disabled={busy} onClick={() => confirm('Remove this photo for everyone?') && void send('DELETE', `/api/photos?id=${ph.id}`)}>
+                <button
+                  className="link ct-remove"
+                  disabled={busy}
+                  onClick={() => {
+                    if (me.localPreview) setPhotos((prev) => prev.filter((x) => x.id !== ph.id));
+                    else if (confirm('Remove this photo for everyone?')) void send('DELETE', `/api/photos?id=${ph.id}`);
+                  }}
+                >
                   Remove
                 </button>
               )}
@@ -151,6 +258,7 @@ export function Contribute({ personId, personName, onOpenSource }: { personId: s
         <label className="btn ct-add">
           Add a photo
           <input
+            ref={fileRef}
             type="file"
             accept="image/*"
             hidden
@@ -189,7 +297,14 @@ export function Contribute({ personId, personName, onOpenSource }: { personId: s
             <div className="ct-meta">
               <b>{c.by}</b> <span className="muted">{when(c.created)}</span>
               {(c.mine || isAdmin) && (
-                <button className="link ct-remove" disabled={busy} onClick={() => confirm('Remove this comment?') && void send('DELETE', `/api/comments?id=${c.id}`)}>
+                <button
+                  className="link ct-remove"
+                  disabled={busy}
+                  onClick={() => {
+                    if (me.localPreview) setComments((prev) => prev.filter((x) => x.id !== c.id));
+                    else if (confirm('Remove this comment?')) void send('DELETE', `/api/comments?id=${c.id}`);
+                  }}
+                >
                   Remove
                 </button>
               )}
@@ -200,11 +315,37 @@ export function Contribute({ personId, personName, onOpenSource }: { personId: s
       </ul>
       {me.can.comment && (
         <div className="ct-new">
-          <textarea placeholder={`Share a memory or a fact about ${personName.split(' ')[0]}`} rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
+          <textarea
+            ref={commentBoxRef}
+            placeholder={`Share a memory or a fact about ${personName.split(' ')[0]}`}
+            rows={3}
+            maxLength={2000}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
           <button className="btn primary" disabled={busy || !text.trim()} onClick={() => void post()}>Post comment</button>
         </div>
       )}
+      {notice && <p className="muted small">{notice}</p>}
       {error && <p className="error small">{error}</p>}
     </section>
   );
+}
+
+/** Pinned nav buttons + expandable drawer for the Journey story view: sits right beside Back / Next chapter so it never jumps. */
+export function useJourneyContribute() {
+  const me = useContribMe();
+  const [open, setOpen] = useState(false);
+  const [photoSig, setPhotoSig] = useState(0);
+  const [commentSig, setCommentSig] = useState(0);
+  const openPhoto = useCallback(() => {
+    setOpen(true);
+    window.setTimeout(() => setPhotoSig((n) => n + 1), 40);
+  }, []);
+  const openComment = useCallback(() => {
+    setOpen(true);
+    window.setTimeout(() => setCommentSig((n) => n + 1), 40);
+  }, []);
+  const close = useCallback(() => setOpen(false), []);
+  return { me, open, photoSig, commentSig, openPhoto, openComment, close };
 }

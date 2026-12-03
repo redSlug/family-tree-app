@@ -384,25 +384,115 @@ export function FanChart({ index, unions, sources, rootId, selectedId, onSelect,
   const V = PLOT + 140;
 
   const scrollRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (el && window.innerWidth < 700) {
-      el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
-    }
-  }, [pick]);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [cam, setCam] = useState({ zoom: 1, x: 0, y: 0 });
+  const [dragging, setDragging] = useState(false);
+  const camRef = useRef(cam);
+  const dragRef = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean } | null>(null);
+  const suppressClick = useRef(false);
 
   useEffect(() => {
+    camRef.current = cam;
+  }, [cam]);
+
+  const clampZoom = (z: number) => Math.max(0.5, Math.min(5, z));
+
+  // Intercept trackpad pinch (ctrlKey+wheel), mouse wheel, and two-finger touch pinch so ONLY the Fan SVG zooms, never the whole page.
+  useEffect(() => {
     const el = scrollRef.current;
-    const svg = el?.querySelector('svg');
+    if (!el) return;
+
+    const toSvgDelta = (dx: number, dy: number, zoom: number) => {
+      const rect = svgRef.current?.getBoundingClientRect();
+      const size = Math.min(rect?.width ?? 600, rect?.height ?? 600) || 600;
+      const unitsPerPx = (2 * V) / zoom / size;
+      return [dx * unitsPerPx, dy * unitsPerPx] as const;
+    };
+
+    const clientToSvgOffset = (clientX: number, clientY: number, zoom: number) => {
+      const rect = svgRef.current?.getBoundingClientRect();
+      if (!rect) return [0, 0] as const;
+      const size = Math.min(rect.width, rect.height) || 600;
+      const unitsPerPx = (2 * V) / zoom / size;
+      return [(clientX - (rect.left + rect.width / 2)) * unitsPerPx, (clientY - (rect.top + rect.height / 2)) * unitsPerPx] as const;
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const cur = camRef.current;
+      // Trackpad pinch sets ctrlKey=true; discrete mouse wheel has deltaMode!==0 or larger vertical-only ticks.
+      // Smooth two-finger trackpad scroll (ctrlKey=false with horizontal movement) pans cleanly instead of accidentally zooming.
+      if (!e.ctrlKey && e.deltaMode === 0 && (Math.abs(e.deltaX) > 0 || Math.abs(e.deltaY) < 40)) {
+        const [dx, dy] = toSvgDelta(e.deltaX, e.deltaY, cur.zoom);
+        setCam({ zoom: cur.zoom, x: cur.x + dx, y: cur.y + dy });
+        return;
+      }
+      const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025));
+      const nextZoom = clampZoom(cur.zoom * factor);
+      if (nextZoom === cur.zoom) return;
+      const [ox, oy] = clientToSvgOffset(e.clientX, e.clientY, cur.zoom);
+      const ratio = 1 - cur.zoom / nextZoom;
+      setCam({ zoom: nextZoom, x: cur.x + ox * ratio, y: cur.y + oy * ratio });
+    };
+
+    let pinch: { dist: number; zoom: number; midX: number; midY: number; cx: number; cy: number } | null = null;
+    const touchDist = (a: Touch, b: Touch) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        const [a, b] = [e.touches[0], e.touches[1]];
+        const cur = camRef.current;
+        pinch = {
+          dist: touchDist(a, b) || 1,
+          zoom: cur.zoom,
+          midX: (a.clientX + b.clientX) / 2,
+          midY: (a.clientY + b.clientY) / 2,
+          cx: cur.x,
+          cy: cur.y,
+        };
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 2 && pinch) {
+        e.preventDefault();
+        const [a, b] = [e.touches[0], e.touches[1]];
+        const dist = touchDist(a, b) || 1;
+        const nextZoom = clampZoom(pinch.zoom * (dist / pinch.dist));
+        const midX = (a.clientX + b.clientX) / 2;
+        const midY = (a.clientY + b.clientY) / 2;
+        const [dx, dy] = toSvgDelta(midX - pinch.midX, midY - pinch.midY, nextZoom);
+        setCam({ zoom: nextZoom, x: pinch.cx - dx, y: pinch.cy - dy });
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) pinch = null;
+    };
+
+    el.addEventListener('wheel', onWheel, { passive: false });
+    el.addEventListener('touchstart', onTouchStart, { passive: false });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEnd);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+    };
+  }, [V]);
+
+  // Center smoothly on the selected person on small screens.
+  useEffect(() => {
     const n = selectedId ? nodes.find((q) => q.p.id === selectedId) : undefined;
-    if (!el || !svg || !n || window.innerWidth >= 700) return;
-    const frame = requestAnimationFrame(() => {
-      const [x, y] = pt(n.r, n.a);
-      const k = svg.clientWidth / (2 * V);
-      el.scrollTo({ left: (x + V) * k - el.clientWidth / 2, top: (y + V) * k - el.clientHeight / 2, behavior: 'smooth' });
-    });
-    return () => cancelAnimationFrame(frame);
+    if (!n || window.innerWidth >= 700) return;
+    const [x, y] = pt(n.r, n.a);
+    setCam((c) => ({ ...c, x, y, zoom: Math.max(c.zoom, 1.5) }));
   }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const baseViewBox = `${-V} ${-V} ${2 * V} ${2 * V}`;
+  const stageTransform = `scale(${cam.zoom}) translate(${(-cam.x).toFixed(1)}, ${(-cam.y).toFixed(1)})`;
 
   return (
     <div className="view fan">
@@ -418,6 +508,11 @@ export function FanChart({ index, unions, sources, rootId, selectedId, onSelect,
             ))}
           </select>
         </label>
+        <div className="fan-zoom" role="group" aria-label="Zoom fan chart">
+          <button className="btn" aria-label="Zoom out" onClick={() => setCam((c) => ({ ...c, zoom: clampZoom(c.zoom / 1.25) }))}>−</button>
+          <button className="btn" aria-label="Reset zoom" onClick={() => setCam({ zoom: 1, x: 0, y: 0 })}>{Math.round(cam.zoom * 100)}%</button>
+          <button className="btn" aria-label="Zoom in" onClick={() => setCam((c) => ({ ...c, zoom: clampZoom(c.zoom * 1.25) }))}>+</button>
+        </div>
         <span className="fan-count">
           Showing <b>{shownReal}</b> of <b>{totalReal}</b> people
         </span>
@@ -428,8 +523,43 @@ export function FanChart({ index, unions, sources, rootId, selectedId, onSelect,
           <span><i className="fl-dot lead" />Possible lead (?)</span>
         </div>
       </div>
-      <div className="fan-scroll" ref={scrollRef}>
-        <svg className="fan-svg" viewBox={`${-V} ${-V} ${2 * V} ${2 * V}`} role="img" aria-label="Family tree as concentric rings of birth years">
+      <div
+        className={`fan-scroll${dragging ? ' dragging' : ''}`}
+        ref={scrollRef}
+        onPointerDown={(e) => {
+          if (e.button !== 0 || e.pointerType === 'touch') return;
+          dragRef.current = { x: e.clientX, y: e.clientY, cx: camRef.current.x, cy: camRef.current.y, moved: false };
+          suppressClick.current = false;
+          setDragging(true);
+        }}
+        onPointerMove={(e) => {
+          const d = dragRef.current;
+          if (!d) return;
+          const dxPx = e.clientX - d.x;
+          const dyPx = e.clientY - d.y;
+          if (!d.moved && Math.hypot(dxPx, dyPx) < 5) return;
+          d.moved = true;
+          suppressClick.current = true;
+          const rect = svgRef.current?.getBoundingClientRect();
+          const size = Math.min(rect?.width ?? 600, rect?.height ?? 600) || 600;
+          const unitsPerPx = (2 * V) / camRef.current.zoom / size;
+          setCam((c) => ({ ...c, x: d.cx - dxPx * unitsPerPx, y: d.cy - dyPx * unitsPerPx }));
+        }}
+        onPointerUp={() => {
+          dragRef.current = null;
+          setDragging(false);
+        }}
+        onPointerCancel={() => {
+          dragRef.current = null;
+          setDragging(false);
+        }}
+        onPointerLeave={() => {
+          dragRef.current = null;
+          setDragging(false);
+        }}
+      >
+        <svg ref={svgRef} className="fan-svg" viewBox={baseViewBox} role="img" aria-label="Family tree as concentric rings of birth years">
+          <g transform={stageTransform}>
           {rings.map((y) => (
             <g key={y}>
               <circle className="fan-ring" r={rOf(y)} />
@@ -465,7 +595,7 @@ export function FanChart({ index, unions, sources, rootId, selectedId, onSelect,
                     ? ' · sibling / relative'
                     : '';
             return (
-              <g key={n.p.id} className={`fan-node role-${n.role}${sel ? ' sel' : ''}`} onClick={() => onSelect(n.p.id)}>
+              <g key={n.p.id} className={`fan-node role-${n.role}${sel ? ' sel' : ''}`} onClick={() => !suppressClick.current && onSelect(n.p.id)}>
                 <title>{`${n.p.name}${n.guessed ? '' : ` (b. ${n.year})`}${roleTag}`}</title>
                 <circle
                   cx={x}
@@ -491,6 +621,7 @@ export function FanChart({ index, unions, sources, rootId, selectedId, onSelect,
               </g>
             );
           })}
+          </g>
         </svg>
       </div>
       <p className="vw-note">

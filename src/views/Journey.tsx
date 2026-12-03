@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { activeEvents, headlineFor, type HistoryEvent } from '../history';
+import { Contribute, useJourneyContribute } from '../components/Contribute';
 import { EventLink } from '../components/EventLink';
 import { GuideSearch } from '../components/GuideSearch';
 import { KeyHint } from '../components/KeyHint';
@@ -62,6 +63,10 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
   }, [guides, sort]);
   const stripRef = useRef<HTMLDivElement>(null);
   const allRef = useRef<HTMLDivElement>(null);
+  const contrib = useJourneyContribute();
+  useEffect(() => {
+    contrib.close();
+  }, [personId, contrib.close]);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   // Soft fade on the edges of the two scrolling lists, only on a side that still has more to scroll to (so the first and last cards are never washed out).
   useEffect(() => {
@@ -388,6 +393,22 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
               <span aria-hidden="true">{'\u203a'}</span>
             </button>
           )}
+          {contrib.open && (
+            <div className="jr-cta-drawer">
+              <div className="jr-drawer-head">
+                <b>Photos &amp; comments · {p.name}</b>
+                <button className="icon-btn" aria-label="Close photos and comments" onClick={contrib.close}>×</button>
+              </div>
+              <Contribute
+                key={p.id}
+                personId={p.id}
+                personName={p.name}
+                onOpenSource={onOpenSource}
+                photoSignal={contrib.photoSig}
+                commentSignal={contrib.commentSig}
+              />
+            </div>
+          )}
           <div className="jr-nav">
             <button className="btn" disabled={idx === 0} onClick={() => setI(idx - 1)}>
               {'←'} Back
@@ -395,6 +416,16 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
             <button className="btn primary" disabled={idx >= total - 1} onClick={() => setI(idx + 1)}>
               {idx >= total - 1 ? 'End' : <>Next chapter {'\u2192'}</>}
             </button>
+            {contrib.me?.can.photo && (
+              <button className="btn ct-action-photo" onClick={contrib.openPhoto}>
+                {'\u{1F4F7}'} Add photo
+              </button>
+            )}
+            {contrib.me?.can.comment && (
+              <button className="btn" onClick={contrib.openComment}>
+                {'\u{1F4AC}'} Comment
+              </button>
+            )}
             {idx >= total - 1 && (
               <button className="btn" onClick={() => onLocate(life.person.id)} title="Show this person on the Tree page, highlighted and zoomed in">
                 Locate in tree
