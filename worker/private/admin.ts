@@ -82,11 +82,11 @@ export async function recordRequest(env: AdminEnv, email: string): Promise<void>
 }
 
 /** What an unapproved person sees. */
-export const WAITING_PAGE = (email: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>You're on the list</title>
+export const WAITING_PAGE = (email: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, nofollow"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><title>You're on the list</title>
 <style>body{font:18px/1.55 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem;background:#f6f1da;color:#003049}h1{font-family:Georgia,serif}a{color:#d62828}@media(prefers-color-scheme:dark){body{background:#001e2e;color:#eae2b7}a{color:#fcbf49}}</style></head>
 <body><h1>You're on the list</h1><p>Thanks for signing up for early access, <strong>${email.replace(/[&<>"']/g, '')}</strong>. Every guest is approved by hand.</p><p>Once you are approved, reload this page to come in.</p><p><a href="/cdn-cgi/access/logout">Log out</a> (to use a different Google account)</p></body></html>`;
 
-const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>Admin</title>
+const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, nofollow"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><title>Admin</title>
 <style>
 :root{color-scheme:light dark;--bg:#f6f1da;--fg:#003049;--mut:#4f6a7a;--line:#e3dbb5;--acc:#d62828;--err:#b00020;--card:#fffdf2}
 @media(prefers-color-scheme:dark){:root{--bg:#001e2e;--fg:#eae2b7;--mut:#a9b8bd;--line:#1f4d66;--acc:#fcbf49;--err:#ff7a6e;--card:#003049}}

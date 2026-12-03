@@ -6,6 +6,12 @@ import { LANDING_PHOTO } from './photo';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, '');
 
+const FAVICON =
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#faf9f5" stroke="#d8d2c5" stroke-width="2"/><circle cx="32" cy="23" r="13" fill="#2f8f6b"/><circle cx="21" cy="29" r="9.5" fill="#247556"/><circle cx="43" cy="29" r="9.5" fill="#3aa67d"/><path d="M32 26 V50 M32 38 L24 31 M32 36 L40 30 M32 49 Q25 53 19 54 M32 49 Q39 53 45 54" stroke="#6b4423" stroke-width="4" stroke-linecap="round" fill="none"/></svg>',
+  );
+
 const G =
   '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">' +
   '<path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/>' +
@@ -97,6 +103,7 @@ export const pageLanding = (m: string) => `<!doctype html>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" type="image/svg+xml" href="${FAVICON}">
   <title>Family Tree</title>
   <style>${CSS}</style>
 </head>
