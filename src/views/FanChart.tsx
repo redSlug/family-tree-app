@@ -64,7 +64,7 @@ export function FanChart({ index, unions, sources, rootId, selectedId, onSelect,
     return Math.max(1, depth(rootId, new Set()) - 1);
   }, [index, rootId]);
 
-  const [pick, setPick] = useState<number | null>(typeof window !== 'undefined' && window.innerWidth < 700 ? 5 : null);
+  const [pick, setPick] = useState<number | null>(5);
   const gens = pick === null ? maxGens : Math.min(pick, maxGens);
 
   const { nodes, edges, rings, totalReal, shownReal } = useMemo(() => {
@@ -385,62 +385,70 @@ export function FanChart({ index, unions, sources, rootId, selectedId, onSelect,
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const [cam, setCam] = useState({ zoom: 1, x: 0, y: 0 });
+  const stageRef = useRef<SVGGElement>(null);
+  const zoomBtnRef = useRef<HTMLButtonElement>(null);
   const [dragging, setDragging] = useState(false);
-  const camRef = useRef(cam);
+  const camRef = useRef({ zoom: 1, x: 0, y: 0 });
   const dragRef = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean } | null>(null);
   const suppressClick = useRef(false);
 
-  useEffect(() => {
-    camRef.current = cam;
-  }, [cam]);
-
   const clampZoom = (z: number) => Math.max(0.5, Math.min(5, z));
 
-  // Intercept trackpad pinch (ctrlKey+wheel), mouse wheel, and two-finger touch pinch so ONLY the Fan SVG zooms, never the whole page.
+  // Mutate the SVG group's transform directly in the DOM so wheel/pinch/drag runs at 60-120fps with zero React re-renders.
+  const applyCam = (next: { zoom: number; x: number; y: number }) => {
+    camRef.current = next;
+    if (stageRef.current) {
+      stageRef.current.setAttribute('transform', `scale(${next.zoom.toFixed(4)}) translate(${(-next.x).toFixed(2)}, ${(-next.y).toFixed(2)})`);
+    }
+    if (zoomBtnRef.current) {
+      zoomBtnRef.current.textContent = `${Math.round(next.zoom * 100)}%`;
+    }
+  };
+
+  // Intercept wheel, trackpad pinch, Safari gesture events, and two-finger touch pinch so ONLY the Fan SVG zooms (just like ReactFlow on Tree).
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
 
-    const toSvgDelta = (dx: number, dy: number, zoom: number) => {
+    const unitsPerPxFor = (zoom: number) => {
       const rect = svgRef.current?.getBoundingClientRect();
       const size = Math.min(rect?.width ?? 600, rect?.height ?? 600) || 600;
-      const unitsPerPx = (2 * V) / zoom / size;
-      return [dx * unitsPerPx, dy * unitsPerPx] as const;
+      return (2 * V) / zoom / size;
     };
 
     const clientToSvgOffset = (clientX: number, clientY: number, zoom: number) => {
       const rect = svgRef.current?.getBoundingClientRect();
       if (!rect) return [0, 0] as const;
-      const size = Math.min(rect.width, rect.height) || 600;
-      const unitsPerPx = (2 * V) / zoom / size;
-      return [(clientX - (rect.left + rect.width / 2)) * unitsPerPx, (clientY - (rect.top + rect.height / 2)) * unitsPerPx] as const;
+      const u = unitsPerPxFor(zoom);
+      return [(clientX - (rect.left + rect.width / 2)) * u, (clientY - (rect.top + rect.height / 2)) * u] as const;
     };
 
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const cur = camRef.current;
-      // Trackpad pinch sets ctrlKey=true; discrete mouse wheel has deltaMode!==0 or larger vertical-only ticks.
-      // Smooth two-finger trackpad scroll (ctrlKey=false with horizontal movement) pans cleanly instead of accidentally zooming.
-      if (!e.ctrlKey && e.deltaMode === 0 && (Math.abs(e.deltaX) > 0 || Math.abs(e.deltaY) < 40)) {
-        const [dx, dy] = toSvgDelta(e.deltaX, e.deltaY, cur.zoom);
-        setCam({ zoom: cur.zoom, x: cur.x + dx, y: cur.y + dy });
-        return;
-      }
-      const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025));
+      // Match ReactFlow: wheel and trackpad pinch always zoom smoothly around the cursor (drag pans).
+      // Normalize line/page wheel modes and cap per-event delta so fast flicks never jump wildly.
+      const rawDy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 120 : e.deltaY;
+      const dy = Math.max(-120, Math.min(120, rawDy));
+      const factor = Math.exp(-dy * (e.ctrlKey ? 0.012 : 0.0028));
       const nextZoom = clampZoom(cur.zoom * factor);
       if (nextZoom === cur.zoom) return;
       const [ox, oy] = clientToSvgOffset(e.clientX, e.clientY, cur.zoom);
       const ratio = 1 - cur.zoom / nextZoom;
-      setCam({ zoom: nextZoom, x: cur.x + ox * ratio, y: cur.y + oy * ratio });
+      applyCam({ zoom: nextZoom, x: cur.x + ox * ratio, y: cur.y + oy * ratio });
     };
 
+    // Safari trackpad pinch fires non-standard gesture events; block native page zoom.
+    const blockGesture = (e: Event) => e.preventDefault();
+
     let pinch: { dist: number; zoom: number; midX: number; midY: number; cx: number; cy: number } | null = null;
+    let touchPan: { x: number; y: number; cx: number; cy: number; moved: boolean } | null = null;
     const touchDist = (a: Touch, b: Touch) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
 
     const onTouchStart = (e: TouchEvent) => {
       if (e.touches.length === 2) {
         e.preventDefault();
+        touchPan = null;
         const [a, b] = [e.touches[0], e.touches[1]];
         const cur = camRef.current;
         pinch = {
@@ -451,6 +459,10 @@ export function FanChart({ index, unions, sources, rootId, selectedId, onSelect,
           cx: cur.x,
           cy: cur.y,
         };
+      } else if (e.touches.length === 1) {
+        const t = e.touches[0];
+        const cur = camRef.current;
+        touchPan = { x: t.clientX, y: t.clientY, cx: cur.x, cy: cur.y, moved: false };
       }
     };
 
@@ -462,21 +474,36 @@ export function FanChart({ index, unions, sources, rootId, selectedId, onSelect,
         const nextZoom = clampZoom(pinch.zoom * (dist / pinch.dist));
         const midX = (a.clientX + b.clientX) / 2;
         const midY = (a.clientY + b.clientY) / 2;
-        const [dx, dy] = toSvgDelta(midX - pinch.midX, midY - pinch.midY, nextZoom);
-        setCam({ zoom: nextZoom, x: pinch.cx - dx, y: pinch.cy - dy });
+        const u = unitsPerPxFor(nextZoom);
+        applyCam({ zoom: nextZoom, x: pinch.cx - (midX - pinch.midX) * u, y: pinch.cy - (midY - pinch.midY) * u });
+      } else if (e.touches.length === 1 && touchPan) {
+        const t = e.touches[0];
+        const dx = t.clientX - touchPan.x;
+        const dy = t.clientY - touchPan.y;
+        if (!touchPan.moved && Math.hypot(dx, dy) < 6) return;
+        e.preventDefault();
+        touchPan.moved = true;
+        suppressClick.current = true;
+        const u = unitsPerPxFor(camRef.current.zoom);
+        applyCam({ zoom: camRef.current.zoom, x: touchPan.cx - dx * u, y: touchPan.cy - dy * u });
       }
     };
 
     const onTouchEnd = (e: TouchEvent) => {
       if (e.touches.length < 2) pinch = null;
+      if (e.touches.length === 0) touchPan = null;
     };
 
     el.addEventListener('wheel', onWheel, { passive: false });
+    el.addEventListener('gesturestart', blockGesture);
+    el.addEventListener('gesturechange', blockGesture);
     el.addEventListener('touchstart', onTouchStart, { passive: false });
     el.addEventListener('touchmove', onTouchMove, { passive: false });
     el.addEventListener('touchend', onTouchEnd);
     return () => {
       el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('gesturestart', blockGesture);
+      el.removeEventListener('gesturechange', blockGesture);
       el.removeEventListener('touchstart', onTouchStart);
       el.removeEventListener('touchmove', onTouchMove);
       el.removeEventListener('touchend', onTouchEnd);
@@ -488,11 +515,10 @@ export function FanChart({ index, unions, sources, rootId, selectedId, onSelect,
     const n = selectedId ? nodes.find((q) => q.p.id === selectedId) : undefined;
     if (!n || window.innerWidth >= 700) return;
     const [x, y] = pt(n.r, n.a);
-    setCam((c) => ({ ...c, x, y, zoom: Math.max(c.zoom, 1.5) }));
+    applyCam({ zoom: Math.max(camRef.current.zoom, 1.5), x, y });
   }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const baseViewBox = `${-V} ${-V} ${2 * V} ${2 * V}`;
-  const stageTransform = `scale(${cam.zoom}) translate(${(-cam.x).toFixed(1)}, ${(-cam.y).toFixed(1)})`;
 
   return (
     <div className="view fan">
@@ -509,9 +535,9 @@ export function FanChart({ index, unions, sources, rootId, selectedId, onSelect,
           </select>
         </label>
         <div className="fan-zoom" role="group" aria-label="Zoom fan chart">
-          <button className="btn" aria-label="Zoom out" onClick={() => setCam((c) => ({ ...c, zoom: clampZoom(c.zoom / 1.25) }))}>−</button>
-          <button className="btn" aria-label="Reset zoom" onClick={() => setCam({ zoom: 1, x: 0, y: 0 })}>{Math.round(cam.zoom * 100)}%</button>
-          <button className="btn" aria-label="Zoom in" onClick={() => setCam((c) => ({ ...c, zoom: clampZoom(c.zoom * 1.25) }))}>+</button>
+          <button className="btn" aria-label="Zoom out" onClick={() => applyCam({ ...camRef.current, zoom: clampZoom(camRef.current.zoom / 1.25) })}>−</button>
+          <button ref={zoomBtnRef} className="btn" aria-label="Reset zoom" onClick={() => applyCam({ zoom: 1, x: 0, y: 0 })}>100%</button>
+          <button className="btn" aria-label="Zoom in" onClick={() => applyCam({ ...camRef.current, zoom: clampZoom(camRef.current.zoom * 1.25) })}>+</button>
         </div>
         <span className="fan-count">
           Showing <b>{shownReal}</b> of <b>{totalReal}</b> people
@@ -543,7 +569,7 @@ export function FanChart({ index, unions, sources, rootId, selectedId, onSelect,
           const rect = svgRef.current?.getBoundingClientRect();
           const size = Math.min(rect?.width ?? 600, rect?.height ?? 600) || 600;
           const unitsPerPx = (2 * V) / camRef.current.zoom / size;
-          setCam((c) => ({ ...c, x: d.cx - dxPx * unitsPerPx, y: d.cy - dyPx * unitsPerPx }));
+          applyCam({ zoom: camRef.current.zoom, x: d.cx - dxPx * unitsPerPx, y: d.cy - dyPx * unitsPerPx });
         }}
         onPointerUp={() => {
           dragRef.current = null;
@@ -559,7 +585,7 @@ export function FanChart({ index, unions, sources, rootId, selectedId, onSelect,
         }}
       >
         <svg ref={svgRef} className="fan-svg" viewBox={baseViewBox} role="img" aria-label="Family tree as concentric rings of birth years">
-          <g transform={stageTransform}>
+          <g ref={stageRef}>
           {rings.map((y) => (
             <g key={y}>
               <circle className="fan-ring" r={rOf(y)} />

@@ -39,17 +39,17 @@ export interface Settings {
   stir: boolean;
 }
 
-export const SettingsContext = createContext<Settings>({ side: 'both', people: 'all', theme: 'auto', palette: 'navy', uncertain: true, background: 'funky', speed: DEFAULT_SPEED, stir: false });
+export const SettingsContext = createContext<Settings>({ side: 'both', people: 'direct', theme: 'auto', palette: 'navy', uncertain: true, background: 'funky', speed: DEFAULT_SPEED, stir: false });
 
 const KEY = 'family-tree-settings';
-const DEFAULTS: Settings = { side: 'both', people: 'all', theme: 'auto', palette: 'navy', uncertain: true, background: 'funky', speed: DEFAULT_SPEED, stir: false };
+const DEFAULTS: Settings = { side: 'both', people: 'direct', theme: 'auto', palette: 'navy', uncertain: true, background: 'funky', speed: DEFAULT_SPEED, stir: false };
 
 function load(): Settings {
   try {
     const o = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
     return {
       side: typeof o.side === 'number' ? o.side : 'both',
-      people: o.people === 'direct' || o.people === 'family' ? o.people : 'all',
+      people: o.people === 'family' || o.people === 'all' ? o.people : 'direct',
       theme: o.theme === 'light' || o.theme === 'dark' ? o.theme : 'auto',
       palette: PALETTES.some((p) => p.id === o.palette) ? (o.palette as Palette) : 'navy',
       uncertain: o.uncertain !== false,

@@ -54,7 +54,7 @@ export function SettingsMenu({ settings, set, sideLabels, dataBuild }: Props) {
   }, [open]);
   const canPickSide = sideLabels.length > 1;
   const filtered = settings.side !== 'both' && canPickSide;
-  const peopleBadge = settings.people === 'direct' ? 'direct only' : settings.people === 'family' ? 'no leads' : '';
+  const peopleBadge = settings.people === 'family' ? '+ siblings' : settings.people === 'all' ? 'everyone' : '';
   const badges = [
     filtered ? `${sideLabels[settings.side as number]?.split(' ')[0]} only` : '',
     peopleBadge,
