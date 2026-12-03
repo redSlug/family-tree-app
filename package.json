@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "check": "tsc --noEmit && tsc -p tsconfig.worker.json",
     "lint": "oxlint src worker scripts test",
+    "privacy": "node scripts/privacy-check.mjs",
     "screens": "node test/screens.mjs",
     "test": "node --import tsx --test test/*.test.ts",
     "build:app": "rm -rf public/data public/media && tsc --noEmit && vite build"

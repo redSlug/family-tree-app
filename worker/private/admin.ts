@@ -88,17 +88,17 @@ export const WAITING_PAGE = (email: string) => `<!doctype html><html lang="en"><
 
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>Admin</title>
 <style>
-:root{--bg:#f6f1da;--fg:#003049;--mut:#4f6a7a;--line:#e3dbb5;--acc:#d62828;--card:#fffdf2}
-@media(prefers-color-scheme:dark){:root{--bg:#001e2e;--fg:#eae2b7;--mut:#a9b8bd;--line:#1f4d66;--acc:#fcbf49;--card:#003049}}
+:root{color-scheme:light dark;--bg:#f6f1da;--fg:#003049;--mut:#4f6a7a;--line:#e3dbb5;--acc:#d62828;--err:#b00020;--card:#fffdf2}
+@media(prefers-color-scheme:dark){:root{--bg:#001e2e;--fg:#eae2b7;--mut:#a9b8bd;--line:#1f4d66;--acc:#fcbf49;--err:#ff7a6e;--card:#003049}}
 body{background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif;margin:0;border-top:6px solid var(--acc)}main{max-width:52rem;margin:0 auto;padding:2rem 1rem 4rem}
-h1{font:700 1.6rem Georgia,serif;margin:0 0 .25rem}h2{font-size:1.05rem;margin:2rem 0 .5rem;color:var(--acc)}p.m{color:var(--mut);margin:.2rem 0}
+h1{font:700 1.6rem Georgia,serif;margin:0 0 .25rem}h2{font-size:1.05rem;margin:2rem 0 .5rem;color:var(--acc)}p.m{color:var(--mut);margin:.2rem 0}a,a:visited{color:var(--acc);font-weight:500;text-underline-offset:3px}
 table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
 th,td{text-align:left;padding:.55rem .7rem;border-bottom:1px solid var(--line);font-size:.92rem}th{color:var(--mut);font-weight:600}tr:last-child td{border-bottom:0}
 select,input,button{font:inherit;padding:.3rem .5rem;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)}
 button{cursor:pointer}button.p{background:var(--fg);color:var(--bg);border-color:var(--fg)}.row{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem}
-.e{color:#b00020;margin:.5rem 0}.empty{color:var(--mut);padding:.8rem}
+.e{color:var(--err);margin:.5rem 0}.empty{color:var(--mut);padding:.8rem}
 </style></head><body><main>
-<h1>Admin</h1><p class="m" id="me"></p><p class="m"><a href="/">Open the tree</a> · <a href="/cdn-cgi/access/logout">Log out</a></p>
+<h1>Admin</h1><p class="m" id="me"></p><p class="m"><a href="/admin/preview?layer=admin">Open the tree (admin)</a> · <a href="/cdn-cgi/access/logout">Log out</a></p><p class="m" id="pv"></p>
 <h2>Waiting for approval</h2><div id="req"></div>
 <h2>People with access</h2><div id="usr"></div>
 <h2>Recent comments and photos</h2><p class="m">Any approved relative can comment; photos need the tick above. Remove takes it down for everyone.</p><div id="rec"></div>
@@ -118,6 +118,7 @@ const t=document.createElement('table');const h=document.createElement('tr');hea
 async function post(path,body){$('err').textContent='';const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok){$('err').textContent=j.error||'Something went wrong';return false}load();return true}
 async function load(){const r=await fetch('/api/admin/state');if(!r.ok){$('err').textContent='Could not load';return}const s=await r.json();L=s.layers;$('me').textContent='Signed in as '+s.admin;
 const nl=$('nl');nl.replaceChildren(...L.map(l=>{const o=document.createElement('option');o.value=l;o.textContent=label(l);return o}));
+const pv=$('pv');pv.replaceChildren('View as: ');L.forEach((l,i)=>{if(i)pv.append(' · ');const a=document.createElement('a');a.href='/admin/preview?layer='+encodeURIComponent(l);a.textContent=label(l);pv.append(a)});
 $('req').replaceChildren(table(['Email','First asked','Can see',''],s.requests.map(q=>{const tr=document.createElement('tr');cell(tr,q.email);cell(tr,when(q.first_seen));const sl=sel(L[0]);cell(tr,sl);const a=document.createElement('span');a.append(btn('Approve',()=>post('/api/admin/approve',{email:q.email,layer:sl.value}),1),' ',btn('Dismiss',()=>post('/api/admin/dismiss',{email:q.email})));cell(tr,a);return tr}),'No one is waiting.'));
 $('usr').replaceChildren(table(['Email','Can see','Can add photos','Added','Last sign-in',''],s.users.map(u=>{const tr=document.createElement('tr');cell(tr,u.email);const sl=sel(u.layer);sl.onchange=()=>post('/api/admin/approve',{email:u.email,layer:sl.value});cell(tr,sl);const cb=document.createElement('input');cb.type='checkbox';cb.checked=u.can_contribute===1;cb.onchange=()=>post('/api/admin/contribute',{email:u.email,on:cb.checked});cell(tr,cb);cell(tr,when(u.added_at));cell(tr,u.last_login?when(u.last_login):'never');cell(tr,btn('Remove',()=>{if(confirm('Remove '+u.email+'?'))post('/api/admin/remove',{email:u.email})}));return tr}),'No one has been approved yet.'));
 const items=[...(s.comments||[]).map(c=>({kind:'comment',id:c.id,at:c.created_at,who:c.author,person:c.person_id,what:c.body})),...(s.uploads||[]).map(u=>({kind:'photo',id:u.id,at:u.created_at,who:u.author,person:u.person_id,what:u.title+(u.living?' (shows someone alive: admin only)':''),thumb:'/photos/'+u.id+'.thumb.'+u.ext}))].sort((a,b)=>String(b.at).localeCompare(String(a.at)));

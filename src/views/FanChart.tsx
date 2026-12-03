@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { findLeadGroups, type NodeRole } from '../layout';
 import type { Index } from '../lib';
 import { yearNum } from '../timeline';
-import type { Person } from '../types';
+import type { Person, Source, Union } from '../types';
 
 interface Props {
   index: Index;
+  unions: Union[];
+  sources: Source[];
   rootId: string;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  showSiblings?: boolean;
+  showLeads?: boolean;
 }
 
 const PLOT = 430; // radius (px in the SVG) of the oldest ring
@@ -19,10 +24,19 @@ interface Node {
   year: number;
   /** Where in the birth-year-less guess the date came from */
   guessed: boolean;
+  role: NodeRole;
   parents: Node[];
   leaf: number; // position among the outermost people; parents sit at the average of theirs
   r: number;
   a: number;
+}
+
+interface FanEdge {
+  key: string;
+  from: Node;
+  to: Node;
+  kind: NodeRole;
+  potential: boolean;
 }
 
 const pt = (r: number, a: number): [number, number] => [r * Math.cos(a), r * Math.sin(a)];
@@ -35,11 +49,11 @@ function shortName(p: Person, g: number): string {
 }
 
 /**
- * Ancestors as a radial tree: you in the middle, each person a circle on the ring of their birth year
- * (older = further out), with a curved line to each parent.
+ * Ancestors, siblings, and research leads as a single radial tree: you in the middle, each person a clickable bubble
+ * on the ring of their birth year (older = further out), with curved lines to parents or anchor relatives.
+ * Mockup 1 status colours: direct ancestors keep generation colour, siblings/relatives are teal, conflicts amber, leads lavender.
  */
-export function FanChart({ index, rootId, selectedId, onSelect }: Props) {
-  // How many generations of ancestors exist above the centre person; the chart opens at 7 and can be set to fewer or to all.
+export function FanChart({ index, unions, sources, rootId, selectedId, onSelect, showSiblings = true, showLeads = true }: Props) {
   const maxGens = useMemo(() => {
     const depth = (id: string | undefined, seen: Set<string>): number => {
       const q = id ? index.byId.get(id) : undefined;
@@ -49,48 +63,326 @@ export function FanChart({ index, rootId, selectedId, onSelect }: Props) {
     };
     return Math.max(1, depth(rootId, new Set()) - 1);
   }, [index, rootId]);
-  const [pick, setPick] = useState<number | null>(typeof window !== 'undefined' && window.innerWidth < 700 ? 5 : 7); // null = all generations; opens at 7 (5 on a phone, so names stay readable)
+
+  const [pick, setPick] = useState<number | null>(typeof window !== 'undefined' && window.innerWidth < 700 ? 5 : null);
   const gens = pick === null ? maxGens : Math.min(pick, maxGens);
 
-  const { nodes, rings } = useMemo(() => {
+  const { nodes, edges, rings, totalReal, shownReal } = useMemo(() => {
     const all: Node[] = [];
+    const nodeById = new Map<string, Node>();
+    const edgeList: FanEdge[] = [];
+
     const build = (id: string | undefined, g: number, childYear: number): Node | undefined => {
       const p = id ? index.byId.get(id) : undefined;
       if (!p) return undefined;
+      const existing = nodeById.get(p.id);
+      if (existing) return existing;
       const known = yearNum(p.birth?.date);
-      const n: Node = { p, g, year: known ?? childYear - 30, guessed: !known, parents: [], leaf: 0, r: 0, a: 0 };
+      const n: Node = { p, g, year: known ?? childYear - 30, guessed: !known, role: 'direct', parents: [], leaf: 0, r: 0, a: 0 };
       all.push(n);
-      if (g < gens) n.parents = [build(p.fatherId, g + 1, n.year), build(p.motherId, g + 1, n.year)].filter((x): x is Node => !!x);
+      nodeById.set(p.id, n);
+      if (g < gens) {
+        n.parents = [build(p.fatherId, g + 1, n.year), build(p.motherId, g + 1, n.year)].filter((x): x is Node => !!x);
+      }
       return n;
     };
+
     const root = build(rootId, 0, 2000);
-    if (!root) return { nodes: [] as Node[], rings: [] as number[] };
+    if (!root) return { nodes: [] as Node[], edges: [] as FanEdge[], rings: [] as number[], totalReal: 0, shownReal: 0 };
 
     let leaves = 0;
-    const place = (n: Node): number => {
-      n.leaf = n.parents.length ? n.parents.map(place).reduce((x, y) => x + y, 0) / n.parents.length : leaves++;
+    const place = (n: Node, visited: Set<string>): number => {
+      if (visited.has(n.p.id)) return n.leaf;
+      visited.add(n.p.id);
+      n.leaf = n.parents.length ? n.parents.map((q) => place(q, visited)).reduce((x, y) => x + y, 0) / n.parents.length : leaves++;
       return n.leaf;
     };
-    place(root);
+    place(root, new Set());
+
+    const leafSpan = Math.max(leaves, 1);
+    const angleForLeaf = (leaf: number) => (leaf / leafSpan) * 2 * Math.PI - Math.PI / 2;
+    for (const n of all) n.a = angleForLeaf(n.leaf);
+
+    // Direct parent edges.
+    for (const n of all) {
+      for (const q of n.parents) {
+        edgeList.push({ key: `${n.p.id}>${q.p.id}`, from: n, to: q, kind: 'direct', potential: q.p.confidence === 'potential' });
+      }
+    }
+
+    // Partner lookup from unions.
+    const partnersOf = new Map<string, string[]>();
+    for (const u of unions) {
+      const [a, b] = u.partners;
+      if (!index.byId.has(a) || !index.byId.has(b)) continue;
+      partnersOf.set(a, [...(partnersOf.get(a) ?? []), b]);
+      partnersOf.set(b, [...(partnersOf.get(b) ?? []), a]);
+    }
+
+    // Track small angular offsets used around each anchor so sibling & lead bubbles fan out cleanly without stacking.
+    const usedOffsets = new Map<string, number>();
+    const nextAngleNear = (anchor: Node, step = 0.038) => {
+      const k = usedOffsets.get(anchor.p.id) ?? 0;
+      usedOffsets.set(anchor.p.id, k + 1);
+      const sign = k % 2 === 0 ? 1 : -1;
+      const mag = Math.floor(k / 2) + 1;
+      return anchor.a + sign * mag * step;
+    };
+
+    // 1. Render EVERY sibling of every shown direct ancestor right on their actual birth-year ring (no "+9" collapse).
+    if (showSiblings) {
+    const directSnapshot = [...all];
+    for (const n of directSnapshot) {
+      if (!n.parents.length) continue;
+      const shownParentIds = new Set(n.parents.map((q) => q.p.id));
+      const sibs = [...index.byId.values()]
+        .filter((s) => !s.generic && !s.redacted && !nodeById.has(s.id) && ((s.fatherId && shownParentIds.has(s.fatherId)) || (s.motherId && shownParentIds.has(s.motherId))))
+        .sort((a, b) => (yearNum(a.birth?.date) ?? 9999) - (yearNum(b.birth?.date) ?? 9999));
+
+      for (const sib of sibs) {
+        const known = yearNum(sib.birth?.date);
+        const sNode: Node = {
+          p: sib,
+          g: n.g,
+          year: known ?? n.year,
+          guessed: !known,
+          role: 'sibling',
+          parents: [],
+          leaf: n.leaf,
+          r: 0,
+          a: nextAngleNear(n, 0.032),
+        };
+        all.push(sNode);
+        nodeById.set(sib.id, sNode);
+        for (const par of n.parents) {
+          if (par.p.id === sib.fatherId || par.p.id === sib.motherId) {
+            edgeList.push({ key: `${sib.id}>${par.p.id}`, from: sNode, to: par, kind: 'sibling', potential: sib.confidence === 'potential' });
+          }
+        }
+        // Any sibling's other parent not yet shown.
+        for (const pid of [sib.fatherId, sib.motherId]) {
+          if (!pid || nodeById.has(pid)) continue;
+          const otherP = index.byId.get(pid);
+          if (!otherP || otherP.generic || otherP.redacted) continue;
+          const pk = yearNum(otherP.birth?.date);
+          const pNode: Node = {
+            p: otherP,
+            g: n.g + 1,
+            year: pk ?? sNode.year - 30,
+            guessed: !pk,
+            role: 'sibling',
+            parents: [],
+            leaf: n.leaf,
+            r: 0,
+            a: nextAngleNear(sNode, 0.03),
+          };
+          all.push(pNode);
+          nodeById.set(otherP.id, pNode);
+          edgeList.push({ key: `${sib.id}>${otherP.id}`, from: sNode, to: pNode, kind: 'sibling', potential: otherP.confidence === 'potential' });
+        }
+      }
+    }
+
+    // 2. Place remaining connected spouses, children, and parents of non-direct placed relatives.
+    let progress = true;
+    while (progress) {
+      progress = false;
+      for (const node of all.slice()) {
+        // Spouses from unions.
+        for (const spId of partnersOf.get(node.p.id) ?? []) {
+          if (nodeById.has(spId)) continue;
+          const sp = index.byId.get(spId);
+          if (!sp || sp.generic || sp.redacted) continue;
+          const known = yearNum(sp.birth?.date);
+          const spNode: Node = {
+            p: sp,
+            g: node.g,
+            year: known ?? node.year,
+            guessed: !known,
+            role: 'sibling',
+            parents: [],
+            leaf: node.leaf,
+            r: 0,
+            a: nextAngleNear(node, 0.032),
+          };
+          all.push(spNode);
+          nodeById.set(sp.id, spNode);
+          edgeList.push({ key: `sp:${node.p.id}>${sp.id}`, from: node, to: spNode, kind: 'sibling', potential: sp.confidence === 'potential' });
+          progress = true;
+        }
+        // Parents & children of non-direct placed relatives.
+        if (node.role === 'sibling') {
+          for (const pid of [node.p.fatherId, node.p.motherId]) {
+            if (!pid || nodeById.has(pid)) continue;
+            const par = index.byId.get(pid);
+            if (!par || par.generic || par.redacted) continue;
+            const known = yearNum(par.birth?.date);
+            const pNode: Node = {
+              p: par,
+              g: node.g + 1,
+              year: known ?? node.year - 30,
+              guessed: !known,
+              role: 'sibling',
+              parents: [],
+              leaf: node.leaf,
+              r: 0,
+              a: nextAngleNear(node, 0.032),
+            };
+            all.push(pNode);
+            nodeById.set(par.id, pNode);
+            edgeList.push({ key: `${node.p.id}>${par.id}`, from: node, to: pNode, kind: 'sibling', potential: par.confidence === 'potential' });
+            progress = true;
+          }
+          for (const child of index.byId.values()) {
+            if (child.generic || child.redacted || nodeById.has(child.id)) continue;
+            if (child.fatherId !== node.p.id && child.motherId !== node.p.id) continue;
+            const known = yearNum(child.birth?.date);
+            const cNode: Node = {
+              p: child,
+              g: Math.max(0, node.g - 1),
+              year: known ?? node.year + 28,
+              guessed: !known,
+              role: 'sibling',
+              parents: [],
+              leaf: node.leaf,
+              r: 0,
+              a: nextAngleNear(node, 0.032),
+            };
+            all.push(cNode);
+            nodeById.set(child.id, cNode);
+            edgeList.push({ key: `${child.id}>${node.p.id}`, from: cNode, to: node, kind: 'sibling', potential: child.confidence === 'potential' });
+            progress = true;
+          }
+        }
+      }
+    }
+    }
+
+    // 3. Attach all unlinked & conflicting research leads right inside the radial chart beside their anchor person.
+    if (showLeads) {
+    const fullAdj = new Map<string, string[]>();
+    const addFull = (a: string, b: string) => {
+      fullAdj.set(a, [...(fullAdj.get(a) ?? []), b]);
+      fullAdj.set(b, [...(fullAdj.get(b) ?? []), a]);
+    };
+    for (const p of index.byId.values()) {
+      if (p.fatherId && index.byId.has(p.fatherId)) addFull(p.id, p.fatherId);
+      if (p.motherId && index.byId.has(p.motherId)) addFull(p.id, p.motherId);
+    }
+    for (const u of unions) if (index.byId.has(u.partners[0]) && index.byId.has(u.partners[1])) addFull(u.partners[0], u.partners[1]);
+    const connected = new Set<string>();
+    const cq = [rootId];
+    while (cq.length) {
+      const cur = cq.shift()!;
+      if (connected.has(cur)) continue;
+      connected.add(cur);
+      for (const n of fullAdj.get(cur) ?? []) if (!connected.has(n)) cq.push(n);
+    }
+
+    const leadGroups = findLeadGroups(index.byId, unions, sources, connected, rootId);
+    for (const g of leadGroups) {
+      const anchor = nodeById.get(g.anchorId) ?? (pick === null ? root : undefined);
+      if (!anchor) continue;
+      const memberSet = new Set(g.members.map((m) => m.id));
+      const baseAngle = nextAngleNear(anchor, 0.055);
+
+      const q: Array<[Person, number, number, number]> = [[g.entry, g.outward ? anchor.g + 1 : anchor.g, g.outward ? anchor.year - 30 : anchor.year, baseAngle]];
+      const seen = new Set<string>();
+      while (q.length) {
+        const [mp, mg, estYear, ang] = q.shift()!;
+        if (seen.has(mp.id) || nodeById.has(mp.id)) continue;
+        seen.add(mp.id);
+        const known = yearNum(mp.birth?.date);
+        const mNode: Node = {
+          p: mp,
+          g: mg,
+          year: known ?? estYear,
+          guessed: !known,
+          role: g.kind,
+          parents: [],
+          leaf: anchor.leaf,
+          r: 0,
+          a: ang,
+        };
+        all.push(mNode);
+        nodeById.set(mp.id, mNode);
+
+        let subIdx = 0;
+        const nextSubAngle = () => {
+          const s = subIdx++;
+          return ang + (s === 0 ? 0 : (s % 2 === 1 ? 1 : -1) * Math.ceil(s / 2) * 0.036);
+        };
+        for (const pid of [mp.fatherId, mp.motherId]) {
+          if (pid && memberSet.has(pid) && !seen.has(pid)) {
+            const pp = index.byId.get(pid);
+            if (pp) q.push([pp, mg + 1, mNode.year - 30, nextSubAngle()]);
+          }
+        }
+        for (const spId of partnersOf.get(mp.id) ?? []) {
+          if (memberSet.has(spId) && !seen.has(spId)) {
+            const sp = index.byId.get(spId);
+            if (sp) q.push([sp, mg, mNode.year, nextSubAngle()]);
+          }
+        }
+        for (const other of g.members) {
+          if ((other.fatherId === mp.id || other.motherId === mp.id) && !seen.has(other.id)) {
+            q.push([other, Math.max(0, mg - 1), mNode.year + 28, nextSubAngle()]);
+          }
+        }
+      }
+
+      const entryNode = nodeById.get(g.entry.id);
+      if (entryNode) {
+        edgeList.push({ key: `lead:${anchor.p.id}>${entryNode.p.id}`, from: anchor, to: entryNode, kind: g.kind, potential: true });
+      }
+      const addedInternal = new Set<string>();
+      for (const m of g.members) {
+        const mn = nodeById.get(m.id);
+        if (!mn) continue;
+        for (const pid of [m.fatherId, m.motherId]) {
+          const pn = pid && memberSet.has(pid) ? nodeById.get(pid) : undefined;
+          if (pn) {
+            const k = `${m.id}>${pid}`;
+            if (!addedInternal.has(k)) {
+              addedInternal.add(k);
+              edgeList.push({ key: k, from: mn, to: pn, kind: g.kind, potential: true });
+            }
+          }
+        }
+        for (const spId of partnersOf.get(m.id) ?? []) {
+          const sn = memberSet.has(spId) ? nodeById.get(spId) : undefined;
+          if (sn) {
+            const k = [m.id, spId].sort().join('~');
+            if (!addedInternal.has(k)) {
+              addedInternal.add(k);
+              edgeList.push({ key: `sp:${k}`, from: mn, to: sn, kind: g.kind, potential: true });
+            }
+          }
+        }
+      }
+    }
+    }
+
+    // Compute radial distance for every node from its birth year.
     const maxY = Math.max(...all.map((n) => n.year));
     const minY = Math.min(...all.map((n) => n.year));
     const scale = PLOT / Math.max(maxY - minY, 1);
-    for (const n of all) {
-      n.r = (maxY - n.year) * scale;
-      n.a = (n.leaf / Math.max(leaves, 1)) * 2 * Math.PI - Math.PI / 2;
-    }
+    for (const n of all) n.r = (maxY - n.year) * scale;
+
     const step = [10, 25, 50, 100].find((s) => (maxY - minY) / s <= 9) ?? 100;
     const ticks: number[] = [];
     for (let y = Math.ceil(minY / step) * step; y <= maxY; y += step) ticks.push(y);
-    return { nodes: all, rings: ticks };
-  }, [index, rootId, gens]);
+
+    const totalReal = [...index.byId.values()].filter((p) => !p.generic && !p.redacted).length;
+    const shownReal = all.filter((n) => !n.p.generic && !n.p.redacted).length;
+    return { nodes: all, edges: edgeList, rings: ticks, totalReal, shownReal };
+  }, [index, unions, sources, rootId, gens, pick, showSiblings, showLeads]);
 
   const maxY = nodes.length ? Math.max(...nodes.map((n) => n.year)) : 0;
   const minY = nodes.length ? Math.min(...nodes.map((n) => n.year)) : 0;
   const rOf = (y: number) => (maxY - y) * (PLOT / Math.max(maxY - minY, 1));
-  const V = PLOT + 120;
+  const V = PLOT + 140;
 
-  // On a phone the chart is drawn at a readable size and scrolled, starting at its centre.
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = scrollRef.current;
@@ -98,7 +390,7 @@ export function FanChart({ index, rootId, selectedId, onSelect }: Props) {
       el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
     }
   }, [pick]);
-  // On a phone, picking a person scrolls the chart so that person sits in the middle of the half of the screen the chart keeps.
+
   useEffect(() => {
     const el = scrollRef.current;
     const svg = el?.querySelector('svg');
@@ -126,60 +418,83 @@ export function FanChart({ index, rootId, selectedId, onSelect }: Props) {
             ))}
           </select>
         </label>
-        <span className="muted">Each ring is a year; the further out, the older. Colour = generation. Click a person for details.</span>
+        <span className="fan-count">
+          Showing <b>{shownReal}</b> of <b>{totalReal}</b> people
+        </span>
+        <div className="fan-legend">
+          <span><i className="fl-dot direct" />Direct ancestor</span>
+          <span><i className="fl-dot sibling" />Sibling / relative</span>
+          <span><i className="fl-dot conflict" />Conflict (!)</span>
+          <span><i className="fl-dot lead" />Possible lead (?)</span>
+        </div>
       </div>
       <div className="fan-scroll" ref={scrollRef}>
-      <svg className="fan-svg" viewBox={`${-V} ${-V} ${2 * V} ${2 * V}`} role="img" aria-label="Ancestor tree as concentric rings of years">
-        {rings.map((y) => (
-          <g key={y}>
-            <circle className="fan-ring" r={rOf(y)} />
-            <text className="fan-year" y={-rOf(y) + 4} textAnchor="middle">
-              {y}
-            </text>
-          </g>
-        ))}
-        {nodes.flatMap((n) =>
-          n.parents.map((q) => {
-            const rm = (n.r + q.r) / 2;
+        <svg className="fan-svg" viewBox={`${-V} ${-V} ${2 * V} ${2 * V}`} role="img" aria-label="Family tree as concentric rings of birth years">
+          {rings.map((y) => (
+            <g key={y}>
+              <circle className="fan-ring" r={rOf(y)} />
+              <text className="fan-year" y={-rOf(y) + 4} textAnchor="middle">
+                {y}
+              </text>
+            </g>
+          ))}
+          {edges.map((e) => {
+            const rm = (e.from.r + e.to.r) / 2;
+            const cls = ['fan-link', e.kind !== 'direct' ? e.kind : '', e.potential ? 'potential' : ''].filter(Boolean).join(' ');
             return (
               <path
-                key={`${n.p.id}-${q.p.id}-${q.g}-${q.leaf}`}
-                className={`fan-link${q.p.confidence === 'potential' ? ' potential' : ''}`}
-                d={`M${P(n.r, n.a)}C${P(rm, n.a)} ${P(rm, q.a)} ${P(q.r, q.a)}`}
+                key={e.key}
+                className={cls}
+                d={`M${P(e.from.r, e.from.a)}C${P(rm, e.from.a)} ${P(rm, e.to.a)} ${P(e.to.r, e.to.a)}`}
               />
             );
-          }),
-        )}
-        {nodes.map((n, i) => {
-          const flip = Math.cos(n.a) < 0;
-          const deg = (n.a * 180) / Math.PI;
-          const [x, y] = pt(n.r, n.a);
-          const sel = n.p.id === selectedId;
-          return (
-            <g key={i} className={`fan-node${sel ? ' sel' : ''}`} onClick={() => onSelect(n.p.id)}>
-              <title>{`${n.p.name}${n.guessed ? '' : ` (b. ${n.year})`}`}</title>
-              <circle cx={x} cy={y} r={n.g === 0 ? 7 : 5.5} style={{ stroke: GEN_COLORS[n.g % GEN_COLORS.length] }} className={n.guessed ? 'guessed' : ''} />
-              {n.g === 0 ? (
-                <text className="fan-label" y={24} textAnchor="middle">
-                  {n.p.name}
-                </text>
-              ) : (
-                <text
-                  className="fan-label"
-                  transform={`rotate(${deg + (flip ? 180 : 0)}) translate(${flip ? -(n.r + 9) : n.r + 9},0)`}
-                  textAnchor={flip ? 'end' : 'start'}
-                  dominantBaseline="central"
-                >
-                  {shortName(n.p, n.g)}
-                </text>
-              )}
-            </g>
-          );
-        })}
-      </svg>
+          })}
+          {nodes.map((n) => {
+            const flip = Math.cos(n.a) < 0;
+            const deg = (n.a * 180) / Math.PI;
+            const [x, y] = pt(n.r, n.a);
+            const sel = n.p.id === selectedId;
+            const isDirect = n.role === 'direct';
+            const radius = n.g === 0 && isDirect ? 7 : isDirect ? 5.5 : 5;
+            const roleTag =
+              n.role === 'conflict'
+                ? ' · conflicting record'
+                : n.role === 'lead'
+                  ? ' · possible / unlinked lead'
+                  : n.role === 'sibling'
+                    ? ' · sibling / relative'
+                    : '';
+            return (
+              <g key={n.p.id} className={`fan-node role-${n.role}${sel ? ' sel' : ''}`} onClick={() => onSelect(n.p.id)}>
+                <title>{`${n.p.name}${n.guessed ? '' : ` (b. ${n.year})`}${roleTag}`}</title>
+                <circle
+                  cx={x}
+                  cy={y}
+                  r={radius}
+                  style={isDirect ? { stroke: GEN_COLORS[n.g % GEN_COLORS.length] } : undefined}
+                  className={n.guessed ? 'guessed' : ''}
+                />
+                {n.g === 0 && isDirect ? (
+                  <text className="fan-label" y={24} textAnchor="middle">
+                    {n.p.name}
+                  </text>
+                ) : (
+                  <text
+                    className={`fan-label role-${n.role}`}
+                    transform={`rotate(${deg + (flip ? 180 : 0)}) translate(${flip ? -(n.r + 8) : n.r + 8},0)`}
+                    textAnchor={flip ? 'end' : 'start'}
+                    dominantBaseline="central"
+                  >
+                    {shortName(n.p, n.g)}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+        </svg>
       </div>
       <p className="vw-note">
-        People with no recorded birth year are placed about 30 years before their child (hollow dashed circle).
+        Each ring is a birth year (older = further out). Click any bubble for details. People with no recorded birth year are placed ~30 years before their child (dashed circle).
       </p>
     </div>
   );

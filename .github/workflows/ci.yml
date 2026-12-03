@@ -3,6 +3,8 @@ name: CI
 
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_call:
 
 permissions:
@@ -18,6 +20,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Privacy check (block emails and private names in public repo)
+        env:
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          PRIVACY_BLOCKLIST: ${{ secrets.PRIVACY_BLOCKLIST }}
+        run: npm run privacy
       - run: npm run check
       - run: npm run lint
       - run: npm test

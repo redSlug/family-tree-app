@@ -20,6 +20,7 @@ jobs:
   checks:
     if: github.event_name != 'push' || vars.DEPLOY_ENABLED == 'true'
     uses: ./.github/workflows/ci.yml
+    secrets: inherit
 
   deploy:
     needs: checks
@@ -83,6 +84,12 @@ jobs:
           repository: ${{ github.repository_owner }}/family-tree-data
           token: ${{ secrets.DATA_REPO_TOKEN }}
           path: family-tree-data
+      - name: Privacy check against private family scopes
+        env:
+          DATA_DIR: family-tree-data
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          PRIVACY_BLOCKLIST: ${{ secrets.PRIVACY_BLOCKLIST }}
+        run: npm run privacy
       - name: Upload changed data files
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

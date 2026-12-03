@@ -4,13 +4,17 @@ import { useEffect, useState } from 'react';
 export function AdminLink() {
   const hosted = window.location.hostname.endsWith('.workers.dev');
   const [waiting, setWaiting] = useState<number | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
   useEffect(() => {
     if (!hosted) return;
     let live = true;
     (async () => {
       try {
-        const me = await fetch('/api/me');
-        if (!me.ok || (await me.json()).layer !== 'admin') return;
+        const res = await fetch('/api/me');
+        if (!res.ok) return;
+        const me = (await res.json()) as { layer?: string; isAdmin?: boolean; preview?: string };
+        if (!me.isAdmin && me.layer !== 'admin') return;
+        if (live && me.preview) setPreview(me.preview);
         const state = await fetch('/api/admin/state');
         if (state.ok && live) setWaiting(((await state.json()).requests ?? []).length);
       } catch {
@@ -23,8 +27,15 @@ export function AdminLink() {
   }, [hosted]);
   if (waiting === null) return null;
   return (
-    <a className={`btn${waiting > 0 ? ' primary' : ''}`} href="/admin" title="Approve or remove people">
-      Admin{waiting > 0 ? ` · ${waiting} waiting` : ''}
-    </a>
+    <>
+      {preview && (
+        <a className="btn primary" href="/admin/preview?layer=admin" title="Return to your full admin view">
+          Viewing as {preview} · Exit
+        </a>
+      )}
+      <a className={`btn${waiting > 0 && !preview ? ' primary' : ''}`} href="/admin" title="Approve or remove people">
+        Admin{waiting > 0 ? ` · ${waiting} waiting` : ''}
+      </a>
+    </>
   );
 }

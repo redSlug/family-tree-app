@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { MAX_SPEED, PALETTES, type Settings, type Theme } from '../settings';
+import { MAX_SPEED, PALETTES, type Settings, type ShowPeople, type Theme } from '../settings';
 
 interface Props {
   settings: Settings;
@@ -11,6 +11,11 @@ interface Props {
 }
 
 const THEMES: Array<[Theme, string]> = [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']];
+const PEOPLE_MODES: Array<[ShowPeople, string]> = [
+  ['direct', 'Direct only'],
+  ['family', '+ Siblings'],
+  ['all', 'Everyone'],
+];
 
 /** One Settings button: which side of the family to show, colour theme, colour palette, background and uncertain facts. */
 export function SettingsMenu({ settings, set, sideLabels, dataBuild }: Props) {
@@ -49,7 +54,12 @@ export function SettingsMenu({ settings, set, sideLabels, dataBuild }: Props) {
   }, [open]);
   const canPickSide = sideLabels.length > 1;
   const filtered = settings.side !== 'both' && canPickSide;
-  const badges = [filtered ? `${sideLabels[settings.side as number]?.split(' ')[0]} only` : '', settings.uncertain ? '' : 'sure facts only'].filter(Boolean);
+  const peopleBadge = settings.people === 'direct' ? 'direct only' : settings.people === 'family' ? 'no leads' : '';
+  const badges = [
+    filtered ? `${sideLabels[settings.side as number]?.split(' ')[0]} only` : '',
+    peopleBadge,
+    settings.uncertain ? '' : 'sure facts only',
+  ].filter(Boolean);
   return (
     <div className="st" ref={box}>
       <button className="btn" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((v) => !v)}>
@@ -59,19 +69,34 @@ export function SettingsMenu({ settings, set, sideLabels, dataBuild }: Props) {
       {open && <div className="st-scrim" onClick={() => setOpen(false)} aria-hidden="true" />}
       {open && (
         <div className="st-panel" role="dialog" aria-label="View settings" style={place}>
-          {canPickSide && (
-            <fieldset>
-              <legend>Show</legend>
-              <label>
-                <input type="radio" name="st-side" checked={settings.side === 'both'} onChange={() => set({ side: 'both' })} /> Both sides
-              </label>
-              {sideLabels.map((l, i) => (
-                <label key={l}>
-                  <input type="radio" name="st-side" checked={settings.side === i} onChange={() => set({ side: i })} /> {l} only
+          <fieldset>
+            <legend>Show</legend>
+            {canPickSide && (
+              <>
+                <label>
+                  <input type="radio" name="st-side" checked={settings.side === 'both'} onChange={() => set({ side: 'both' })} /> Both sides
                 </label>
+                {sideLabels.map((l, i) => (
+                  <label key={l}>
+                    <input type="radio" name="st-side" checked={settings.side === i} onChange={() => set({ side: i })} /> {l} only
+                  </label>
+                ))}
+              </>
+            )}
+            <span className="st-sub">People on chart</span>
+            <div className="st-seg st-seg-wide">
+              {PEOPLE_MODES.map(([mode, label]) => (
+                <button
+                  key={mode}
+                  className={settings.people === mode ? 'on' : ''}
+                  aria-pressed={settings.people === mode}
+                  onClick={() => set({ people: mode })}
+                >
+                  {label}
+                </button>
               ))}
-            </fieldset>
-          )}
+            </div>
+          </fieldset>
           <fieldset>
             <legend>Colour theme</legend>
             <div className="st-seg">

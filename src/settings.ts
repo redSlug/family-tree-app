@@ -1,10 +1,12 @@
 import { createContext, useCallback, useEffect, useState } from 'react';
+import { findLeadGroups } from './layout';
 import { ancestorSet } from './timeline';
 import { buildIndex } from './lib';
 import type { TreeData } from './types';
 
 export type Theme = 'auto' | 'light' | 'dark';
 export type Palette = 'navy' | 'ocean' | 'harbor' | 'forest' | 'crimson' | 'ember' | 'plain';
+export type ShowPeople = 'direct' | 'family' | 'all';
 
 export const PALETTES: Array<{ id: Palette; label: string; swatch: [string, string, string] }> = [
   { id: 'navy', label: 'Navy, red and gold', swatch: ['#003049', '#d62828', '#fcbf49'] },
@@ -23,6 +25,8 @@ export const DEFAULT_SPEED = 0.12;
 export interface Settings {
   /** 'both', or the position of one family side in the data's list of sides */
   side: 'both' | number;
+  /** Who appears on the Tree and Fan charts: direct ancestors only, + siblings & spouses, or everyone incl. leads */
+  people: ShowPeople;
   theme: Theme;
   palette: Palette;
   /** Show facts that were read into the records rather than stated in one */
@@ -35,16 +39,17 @@ export interface Settings {
   stir: boolean;
 }
 
-export const SettingsContext = createContext<Settings>({ side: 'both', theme: 'auto', palette: 'navy', uncertain: true, background: 'funky', speed: DEFAULT_SPEED, stir: false });
+export const SettingsContext = createContext<Settings>({ side: 'both', people: 'all', theme: 'auto', palette: 'navy', uncertain: true, background: 'funky', speed: DEFAULT_SPEED, stir: false });
 
 const KEY = 'family-tree-settings';
-const DEFAULTS: Settings = { side: 'both', theme: 'auto', palette: 'navy', uncertain: true, background: 'funky', speed: DEFAULT_SPEED, stir: false };
+const DEFAULTS: Settings = { side: 'both', people: 'all', theme: 'auto', palette: 'navy', uncertain: true, background: 'funky', speed: DEFAULT_SPEED, stir: false };
 
 function load(): Settings {
   try {
     const o = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
     return {
       side: typeof o.side === 'number' ? o.side : 'both',
+      people: o.people === 'direct' || o.people === 'family' ? o.people : 'all',
       theme: o.theme === 'light' || o.theme === 'dark' ? o.theme : 'auto',
       palette: PALETTES.some((p) => p.id === o.palette) ? (o.palette as Palette) : 'navy',
       uncertain: o.uncertain !== false,
@@ -82,9 +87,56 @@ export function applySettings(data: TreeData, s: Settings): TreeData {
   const sides = data.views?.sides ?? [];
   const side = s.side === 'both' ? undefined : sides[s.side];
   if (side) {
-    // Start from the side's own "Offspring (side)" box, which joins both parents, so both lines show.
+    // Include this side's direct ancestors, all their descendants (siblings, aunts/uncles, cousins), spouses, and leads anchored to this side.
+    const idx = buildIndex(data);
     const box = data.people.find((p) => p.generic && [p.fatherId, p.motherId].some((x) => x && side.roots.includes(x)));
-    const keep = ancestorSet(buildIndex(data), box ? [box.id] : side.roots);
+    const anc = ancestorSet(idx, side.roots);
+    const keep = new Set(anc);
+    const kids = new Map<string, string[]>();
+    for (const p of data.people) {
+      for (const par of [p.fatherId, p.motherId]) if (par) kids.set(par, [...(kids.get(par) ?? []), p.id]);
+    }
+    const down = (id: string) => {
+      for (const c of kids.get(id) ?? []) {
+        if (idx.byId.get(c)?.generic) continue;
+        if (!keep.has(c)) {
+          keep.add(c);
+          down(c);
+        }
+      }
+    };
+    anc.forEach(down);
+    const spouses = new Set<string>();
+    for (const u of data.unions) {
+      const [a, b] = u.partners;
+      if (keep.has(a) && !keep.has(b) && !idx.byId.get(b)?.generic) spouses.add(b);
+      if (keep.has(b) && !keep.has(a) && !idx.byId.get(a)?.generic) spouses.add(a);
+    }
+    spouses.forEach((id) => keep.add(id));
+    // Include unlinked research leads anchored to anyone on this side.
+    const fullAdj = new Map<string, string[]>();
+    const addAdj = (a: string, b: string) => {
+      fullAdj.set(a, [...(fullAdj.get(a) ?? []), b]);
+      fullAdj.set(b, [...(fullAdj.get(b) ?? []), a]);
+    };
+    for (const p of data.people) {
+      if (p.fatherId && idx.byId.has(p.fatherId)) addAdj(p.id, p.fatherId);
+      if (p.motherId && idx.byId.has(p.motherId)) addAdj(p.id, p.motherId);
+    }
+    for (const u of data.unions) if (idx.byId.has(u.partners[0]) && idx.byId.has(u.partners[1])) addAdj(u.partners[0], u.partners[1]);
+    const connected = new Set<string>();
+    const cq = [data.defaultRoot];
+    while (cq.length) {
+      const cur = cq.shift()!;
+      if (connected.has(cur)) continue;
+      connected.add(cur);
+      for (const n of fullAdj.get(cur) ?? []) if (!connected.has(n)) cq.push(n);
+    }
+    for (const g of findLeadGroups(idx.byId, data.unions, data.sources, connected, data.defaultRoot)) {
+      if (keep.has(g.anchorId)) for (const m of g.members) keep.add(m.id);
+    }
+    if (box) keep.add(box.id);
+
     const people = data.people.filter((p) => keep.has(p.id));
     const ids = new Set(people.map((p) => p.id));
     out = {

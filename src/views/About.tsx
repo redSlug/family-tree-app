@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Index } from '../lib';
 import { classify } from '../professions';
 import { yearNum, type Life, type Side } from '../timeline';
@@ -13,10 +13,22 @@ interface Props {
   onSearch: () => void;
 }
 
-const BLOG_URL = 'https://www.bradleydettmer.me/blog/searching-for-morningstar';
-
 /** The landing page: how big the tree is, for what this viewer can see, with each number leading into the view behind it. */
 export function About({ data, index, lives, sides, onGo, onSearch }: Props) {
+  const [contact, setContact] = useState<string | null>(null);
+  useEffect(() => {
+    if (!window.location.hostname.endsWith('.workers.dev')) return;
+    let live = true;
+    fetch('/api/me')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((me: { contact?: string } | null) => {
+        if (live && me?.contact) setContact(me.contact);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
   const s = useMemo(() => {
     const real = data.people.filter((p) => !p.generic && !p.redacted);
     const realIds = new Set(real.map((p) => p.id));
@@ -42,7 +54,36 @@ export function About({ data, index, lives, sides, onGo, onSearch }: Props) {
     const places = new Set(lives.flatMap((l) => l.events.flatMap((e) => (e.loc ? [e.loc.id] : [])))).size;
     const jobs = new Set(real.flatMap((p) => (p.facts ?? []).filter((f) => f.type === 'occupation').map((f) => classify(f.text).label))).size;
     const faiths = new Set(real.flatMap((p) => (p.religion ? [p.religion.name.replace(/\s*\(.*\)\s*$/, '')] : []))).size;
-    const split = sides.map((sd) => ({ label: sd.label, color: sd.color, n: real.filter((p) => sd.ids.has(p.id)).length })).filter((x) => x.n > 0);
+    // Connected family graph from defaultRoot (parent/child + union edges), to tell connected relatives from unlinked leads.
+    const adj = new Map<string, string[]>();
+    const link = (a: string, b: string) => {
+      adj.set(a, [...(adj.get(a) ?? []), b]);
+      adj.set(b, [...(adj.get(b) ?? []), a]);
+    };
+    for (const p of data.people) {
+      if (p.fatherId && index.byId.has(p.fatherId)) link(p.id, p.fatherId);
+      if (p.motherId && index.byId.has(p.motherId)) link(p.id, p.motherId);
+    }
+    for (const u of data.unions) if (index.byId.has(u.partners[0]) && index.byId.has(u.partners[1])) link(u.partners[0], u.partners[1]);
+    const connected = new Set<string>();
+    const cq = [data.defaultRoot];
+    while (cq.length) {
+      const cur = cq.shift()!;
+      if (connected.has(cur)) continue;
+      connected.add(cur);
+      for (const n of adj.get(cur) ?? []) if (!connected.has(n)) cq.push(n);
+    }
+    const directIds = new Set<string>();
+    const split: Array<{ label: string; color: string; n: number }> = [];
+    for (const sd of sides) {
+      const n = real.filter((p) => sd.ids.has(p.id) && !directIds.has(p.id)).length;
+      for (const id of sd.ids) if (realIds.has(id)) directIds.add(id);
+      if (n > 0) split.push({ label: `${sd.label} (direct)`, color: sd.color, n });
+    }
+    const otherConnected = real.filter((p) => !directIds.has(p.id) && connected.has(p.id)).length;
+    const unlinked = real.filter((p) => !directIds.has(p.id) && !connected.has(p.id)).length;
+    if (otherConnected > 0) split.push({ label: 'Siblings, spouses & other relatives', color: 'var(--sib)', n: otherConnected });
+    if (unlinked > 0) split.push({ label: 'Unlinked research leads', color: 'var(--lead)', n: unlinked });
     return { people: real.length, hidden, perGen, generations: perGen.length, oldest: years.length ? Math.min(...years) : undefined, stories, pictures, places, jobs, faiths, split };
   }, [data, index, lives, sides]);
 
@@ -59,15 +100,24 @@ export function About({ data, index, lives, sides, onGo, onSearch }: Props) {
   return (
     <div className="view ab">
       <div className="ab-inner">
-        <div className="ab-head">
-          <div className="ab-head-text">
-            <h1 className="ab-title">About</h1>
-            <p className="muted ab-sub">{data.title}</p>
-          </div>
-          <a className="ab-story" href={BLOG_URL} target="_blank" rel="noopener noreferrer">
-            How this was built <span aria-hidden="true">{'↗'}</span>
-          </a>
-        </div>
+        <h1 className="ab-title">About</h1>
+        <p className="muted ab-sub">{data.title}</p>
+
+        <section className="ab-intro">
+          <p>
+            <strong className="ab-lead">A little context...</strong> I got curious about our family’s ancestry. I’m a tech geek so I decided to marry our family’s ancestry data with an interactive portal. This is the end result of that exploration. I hope you like it!
+          </p>
+          <p>
+            There’s capability to add comments and documents. If you have suggestions, please{' '}
+            {contact ? (
+              <>
+                email me at <a href={`mailto:${contact}`}>{contact}</a>.
+              </>
+            ) : (
+              'contact me.'
+            )}
+          </p>
+        </section>
 
         <section className="ab-hero">
           <div className="ab-big">
@@ -83,7 +133,7 @@ export function About({ data, index, lives, sides, onGo, onSearch }: Props) {
                   <i key={x.label} style={{ width: `${(x.n / splitTotal) * 100}%`, background: x.color }} />
                 ))}
               </div>
-              <p className="muted ab-split-label">Direct ancestors on each side</p>
+              <p className="muted ab-split-label">How the {s.people.toLocaleString()} people break down</p>
               <div className="ab-split-key">
                 {s.split.map((x) => (
                   <span key={x.label}>
@@ -92,6 +142,11 @@ export function About({ data, index, lives, sides, onGo, onSearch }: Props) {
                   </span>
                 ))}
               </div>
+              {s.split.length > 1 && (
+                <p className="muted ab-split-sum">
+                  {s.split.map((x) => x.n).join(' + ')} = <b>{s.people.toLocaleString()}</b> people
+                </p>
+              )}
             </>
           )}
         </section>

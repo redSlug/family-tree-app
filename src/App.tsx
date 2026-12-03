@@ -21,7 +21,7 @@ import { About } from './views/About';
 import { SiteSearch } from './components/SiteSearch';
 import { FlowBackground } from './components/FlowBackground';
 import { SettingsMenu } from './components/SettingsMenu';
-import { applySettings, SettingsContext, useSettings } from './settings';
+import { applySettings, SettingsContext, useSettings, type ShowPeople } from './settings';
 import { LogoutLink } from './components/LogoutLink';
 import { AdminLink } from './components/AdminLink';
 import { MapView } from './views/MapView';
@@ -58,13 +58,17 @@ function Shell({ full }: { full: TreeData }) {
   return (
     <SettingsContext.Provider value={settings}>
     <ReactFlowProvider>
-      <Tree data={data} settingsMenu={<SettingsMenu settings={settings} set={set} sideLabels={sideLabels} dataBuild={full.dataBuild} />} />
+      <Tree
+        data={data}
+        showPeople={settings.people}
+        settingsMenu={<SettingsMenu settings={settings} set={set} sideLabels={sideLabels} dataBuild={full.dataBuild} />}
+      />
     </ReactFlowProvider>
     </SettingsContext.Provider>
   );
 }
 
-function Tree({ data, settingsMenu }: { data: TreeData; settingsMenu: React.ReactNode }) {
+function Tree({ data, showPeople, settingsMenu }: { data: TreeData; showPeople: ShowPeople; settingsMenu: React.ReactNode }) {
   const index = useMemo(() => buildIndex(data), [data]);
   const { fitView, setCenter } = useReactFlow();
 
@@ -107,7 +111,17 @@ function Tree({ data, settingsMenu }: { data: TreeData; settingsMenu: React.Reac
     if (!index.byId.has(rootId)) setRootId(data.defaultRoot);
   }, [index, rootId, data.defaultRoot]);
 
-  const layout = useMemo(() => layoutAncestors(index.byId, rootId, collapsed), [index, rootId, collapsed]);
+  const showSiblings = showPeople !== 'direct';
+  const showLeads = showPeople === 'all';
+  const layout = useMemo(
+    () => layoutAncestors(index.byId, rootId, collapsed, data.unions, data.sources, showSiblings, showLeads),
+    [index, rootId, collapsed, data.unions, data.sources, showSiblings, showLeads],
+  );
+  const totalReal = useMemo(() => data.people.filter((p) => !p.generic && !p.redacted).length, [data.people]);
+  const shownReal = useMemo(
+    () => layout.nodes.filter((n) => { const p = index.byId.get(n.id); return !!p && !p.generic && !p.redacted; }).length,
+    [layout.nodes, index],
+  );
 
   const toggle = useCallback((id: string) => {
     setCollapsed((prev) => {
@@ -144,6 +158,7 @@ function Tree({ data, settingsMenu }: { data: TreeData; settingsMenu: React.Reac
         data: {
           person: index.byId.get(n.id)!,
           color: n.color,
+          role: n.role,
           hasParents: n.hasParents,
           collapsed: n.collapsed,
           selected: n.id === selectedId,
@@ -165,8 +180,13 @@ function Tree({ data, settingsMenu }: { data: TreeData; settingsMenu: React.Reac
         type: 'smoothstep',
         style: {
           stroke: l.color,
-          strokeWidth: 1.6,
-          strokeDasharray: index.byId.get(l.target)?.confidence === 'potential' ? '5 4' : undefined,
+          strokeWidth: l.kind === 'conflict' ? 2 : l.kind === 'sibling' ? 1.3 : 1.6,
+          strokeDasharray:
+            l.kind === 'conflict'
+              ? '3 4'
+              : l.kind === 'lead' || index.byId.get(l.target)?.confidence === 'potential'
+                ? '5 4'
+                : undefined,
         },
       })),
     [layout, index],
@@ -241,6 +261,10 @@ function Tree({ data, settingsMenu }: { data: TreeData; settingsMenu: React.Reac
         path.forEach((x) => x !== id && next.delete(x));
         return next;
       });
+      pendingFocus.current = id;
+    } else if (collapsed.size > 0) {
+      // Unlinked lead or sibling anchored on a collapsed branch: expand the full tree so they appear in place.
+      setCollapsed(new Set());
       pendingFocus.current = id;
     } else setRoot(id); // not connected to this chart's ancestors at all: start the chart from them
   };
@@ -328,11 +352,12 @@ function Tree({ data, settingsMenu }: { data: TreeData; settingsMenu: React.Reac
               </ul>
             )}
           </div>
-          <button className="btn" onClick={() => { setCollapsed(new Set()); refit(); }}>Expand all</button>
+          <button className="btn" onClick={() => { setCollapsed(new Set()); refit(); }}>Expand all ({totalReal})</button>
           <button className="btn" onClick={() => { setCollapsed(defaultCollapsed(index.byId, rootId, DEFAULT_GENERATIONS)); refit(); }}>
             Reset
           </button>
           <button className="btn" onClick={() => void fitView({ padding: 0.12, duration: 350, maxZoom: 1 })}>Fit</button>
+          <span className="muted tree-count">{shownReal} of {totalReal} shown</span>
         </div>
         )}
         {data.mode === 'private' && <span className="mode-pill" title="Full data incl. living people and private notes. Never deploy this view.">private · local only</span>}
@@ -341,7 +366,16 @@ function Tree({ data, settingsMenu }: { data: TreeData; settingsMenu: React.Reac
       <main className={selected && view !== 'journey' && view !== 'about' ? `main with-panel view-${view}` : 'main'}>
         <FlowBackground />
         {view === 'fan' && (
-          <FanChart index={index} rootId={rootId} selectedId={selectedId} onSelect={setSelectedId} />
+          <FanChart
+            index={index}
+            unions={data.unions}
+            sources={data.sources}
+            rootId={rootId}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            showSiblings={showSiblings}
+            showLeads={showLeads}
+          />
         )}
         {view === 'river' && (
           <TimeRiver data={data} index={index} lives={lives} sides={sides} selectedId={selectedId} onSelect={setSelectedId} />
@@ -378,8 +412,9 @@ function Tree({ data, settingsMenu }: { data: TreeData; settingsMenu: React.Reac
             <span><i style={{ background: LINE_COLORS[1] }} />paternal–maternal</span>
             <span><i style={{ background: LINE_COLORS[2] }} />maternal–paternal</span>
             <span><i style={{ background: LINE_COLORS[3] }} />maternal–maternal</span>
-            <span className="dash">dashed / ? = potential</span>
-            <span>! = something to verify</span>
+            <span><i style={{ background: 'var(--sib)' }} />sibling / relative</span>
+            <span><i style={{ background: 'var(--warn)' }} />conflict (!)</span>
+            <span><i style={{ background: 'var(--lead)' }} />possible lead (?)</span>
           </div>
         </div>
 

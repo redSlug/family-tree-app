@@ -1,10 +1,12 @@
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { asset, birthShort, lifespan } from '../lib';
+import type { NodeRole } from '../layout';
 import type { Person } from '../types';
 
 export interface PersonNodeData extends Record<string, unknown> {
   person: Person;
   color: string;
+  role: NodeRole;
   hasParents: boolean;
   collapsed: boolean;
   selected: boolean;
@@ -17,11 +19,12 @@ export interface PersonNodeData extends Record<string, unknown> {
 export type PersonFlowNode = Node<PersonNodeData, 'person'>;
 
 export function PersonNode({ data }: NodeProps<PersonFlowNode>) {
-  const { person: p, color, hasParents, collapsed, selected, isRoot, sourceCount, onToggle, onPhoto } = data;
+  const { person: p, color, role, hasParents, collapsed, selected, isRoot, sourceCount, onToggle, onPhoto } = data;
   const classes = [
     'person-node',
     selected ? 'is-selected' : '',
     p.confidence === 'potential' ? 'is-potential' : '',
+    role !== 'direct' ? `is-${role}` : '',
     p.redacted ? 'is-redacted' : '',
     isRoot ? 'is-root' : '',
   ]

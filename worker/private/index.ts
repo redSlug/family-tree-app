@@ -75,21 +75,44 @@ export default {
       return new Response(WAITING_PAGE(who.email), { status: 403, headers: { ...NO_STORE, 'content-type': 'text/html; charset=utf-8' } });
     }
 
+    if (url.pathname === '/admin/preview') {
+      if (who.layer !== 'admin') return new Response('Not found', { status: 404, headers: NO_STORE });
+      const target = url.searchParams.get('layer') ?? 'admin';
+      const layers = ['all', ...(await loadSource(env).then((s) => s.scopes.map((x) => x.id)).catch(() => []))];
+      const clear = target === 'admin' || !layers.includes(target);
+      const cookie = clear
+        ? 'admin_preview=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure'
+        : `admin_preview=${encodeURIComponent(target)}; Path=/; HttpOnly; SameSite=Lax; Secure`;
+      return new Response(null, { status: 302, headers: { ...NO_STORE, location: '/', 'set-cookie': cookie } });
+    }
+
     if (url.pathname === '/admin' || url.pathname.startsWith('/api/admin/')) {
       const layers = ['all', ...(await loadSource(env).then((s) => s.scopes.map((x) => x.id)).catch(() => []))];
       return (await handleAdmin(request, env, who, layers)) ?? new Response('Not found', { status: 404, headers: NO_STORE });
     }
 
-    if (url.pathname === '/api/me') return Response.json({ email: who.email, layer: who.layer, contributions: modeOf(env), can: await abilities(env, who).catch(() => ({ comment: false, photo: false })) }, { headers: NO_STORE });
+    // Admin-only preview cookie: lets the admin inspect the exact server-scoped view for any side or "all".
+    let preview: string | undefined;
+    if (who.layer === 'admin') {
+      const m = (request.headers.get('cookie') ?? '').match(/(?:^|;\s*)admin_preview=([^;]+)/);
+      const raw = m ? decodeURIComponent(m[1]) : undefined;
+      if (raw && raw !== 'admin') {
+        const layers = ['all', ...(await loadSource(env).then((s) => s.scopes.map((x) => x.id)).catch(() => []))];
+        if (layers.includes(raw)) preview = raw;
+      }
+    }
+    const effective = preview ? { email: who.email, layer: preview } : who;
+
+    if (url.pathname === '/api/me') return Response.json({ email: who.email, layer: effective.layer, isAdmin: who.layer === 'admin', preview, contact: env.ADMIN_EMAIL, contributions: modeOf(env), can: await abilities(env, effective).catch(() => ({ comment: false, photo: false })) }, { headers: NO_STORE });
 
     // Comments and photos added by relatives, cut to the viewer's view exactly like the tree is.
     if (url.pathname === '/api/comments' || url.pathname === '/api/photos' || url.pathname.startsWith('/photos/')) {
-      const view = await viewFor(env, who.layer).catch(() => undefined);
-      return (await handleContrib(request, env, who, view)) ?? new Response('Not found', { status: 404, headers: NO_STORE });
+      const view = await viewFor(env, effective.layer).catch(() => undefined);
+      return (await handleContrib(request, env, effective, view)) ?? new Response('Not found', { status: 404, headers: NO_STORE });
     }
 
     if (url.pathname === '/data/tree.json' || url.pathname === '/data/history.json') {
-      const view = await viewFor(env, who.layer).catch(() => undefined);
+      const view = await viewFor(env, effective.layer).catch(() => undefined);
       if (!view) return new Response('Not found', { status: 404, headers: NO_STORE });
       return Response.json(url.pathname === '/data/tree.json' ? view.tree : view.history, { headers: { ...SECURITY, 'cache-control': 'private, no-cache' } });
     }
@@ -97,7 +120,7 @@ export default {
     if (url.pathname.startsWith('/media/')) {
       const name = decodeURIComponent(url.pathname.slice('/media/'.length));
       const key = `media/${name}`;
-      const view = /^[A-Za-z0-9._-]+$/.test(name) && !name.startsWith('.') ? await viewFor(env, who.layer).catch(() => undefined) : undefined;
+      const view = /^[A-Za-z0-9._-]+$/.test(name) && !name.startsWith('.') ? await viewFor(env, effective.layer).catch(() => undefined) : undefined;
       // Denied, missing and malformed all look the same.
       if (!view || !view.media.has(key)) return new Response('Not found', { status: 404, headers: NO_STORE });
       const obj = await env.DATA.get(key);
