@@ -1,0 +1,357 @@
+{
+  "title": "Example Roots",
+  "defaultRoot": "offspring",
+  "publicDefaultRoot": "p-c",
+  "people": [
+    {
+      "id": "offspring",
+      "name": "Offspring",
+      "sex": "M",
+      "birth": {
+        "date": "1980",
+        "place": "San Francisco, California, USA"
+      },
+      "fatherId": "p-a",
+      "motherId": "p-b",
+      "generic": true,
+      "living": true
+    },
+    {
+      "id": "p-a",
+      "name": "Adam Example",
+      "sex": "M",
+      "birth": {
+        "date": "1950",
+        "place": "Oakland, California, USA"
+      },
+      "fatherId": "p-c",
+      "motherId": "p-d",
+      "facts": [
+        {
+          "type": "occupation",
+          "date": "1975",
+          "place": "Oakland, California, USA",
+          "text": "Teacher"
+        }
+      ],
+      "living": true
+    },
+    {
+      "id": "p-b",
+      "name": "Beth Sample",
+      "sex": "F",
+      "birth": {
+        "date": "1952",
+        "place": "Des Moines, Iowa, USA"
+      },
+      "fatherId": "p-e",
+      "motherId": "p-f",
+      "facts": [
+        {
+          "type": "occupation",
+          "date": "1976",
+          "place": "San Francisco, California, USA",
+          "text": "Nurse"
+        }
+      ],
+      "living": true
+    },
+    {
+      "id": "p-c",
+      "name": "Carl Example",
+      "sex": "M",
+      "birth": {
+        "date": "1920",
+        "place": "San Francisco, California, USA"
+      },
+      "death": {
+        "date": "1990",
+        "place": "Oakland, California, USA"
+      },
+      "fatherId": "p-g",
+      "motherId": "p-h",
+      "facts": [
+        {
+          "type": "occupation",
+          "date": "1940",
+          "place": "San Francisco, California, USA",
+          "text": "Clerk"
+        },
+        {
+          "type": "residence",
+          "date": "1950",
+          "place": "Oakland, California, USA",
+          "text": "Lived here"
+        }
+      ],
+      "notes": "Made-up sample person for the screen check."
+    },
+    {
+      "id": "p-d",
+      "name": "Dora Example",
+      "sex": "F",
+      "birth": {
+        "date": "1922",
+        "place": "Oakland, California, USA"
+      },
+      "death": {
+        "date": "2001",
+        "place": "Oakland, California, USA"
+      },
+      "facts": [
+        {
+          "type": "occupation",
+          "date": "1945",
+          "place": "Oakland, California, USA",
+          "text": "Teacher"
+        }
+      ]
+    },
+    {
+      "id": "p-e",
+      "name": "Evan Sample",
+      "sex": "M",
+      "birth": {
+        "date": "1918",
+        "place": "Des Moines, Iowa, USA"
+      },
+      "death": {
+        "date": "1985",
+        "place": "Des Moines, Iowa, USA"
+      },
+      "fatherId": "p-i",
+      "motherId": "p-j",
+      "facts": [
+        {
+          "type": "occupation",
+          "date": "1940",
+          "place": "Iowa, USA",
+          "text": "Farmer"
+        },
+        {
+          "type": "residence",
+          "date": "1950",
+          "place": "Kansas, USA",
+          "text": "Lived here"
+        }
+      ]
+    },
+    {
+      "id": "p-f",
+      "name": "Fay Sample",
+      "sex": "F",
+      "birth": {
+        "date": "1921",
+        "place": "Kansas, USA"
+      },
+      "death": {
+        "date": "1999",
+        "place": "Des Moines, Iowa, USA"
+      },
+      "facts": [
+        {
+          "type": "occupation",
+          "date": "1942",
+          "place": "Kansas, USA",
+          "text": "Teacher"
+        }
+      ]
+    },
+    {
+      "id": "p-g",
+      "name": "Gus Example",
+      "sex": "M",
+      "birth": {
+        "date": "1890",
+        "place": "Hamburg, Germany"
+      },
+      "death": {
+        "date": "1960",
+        "place": "San Francisco, California, USA"
+      },
+      "fatherId": "p-k",
+      "motherId": "p-l",
+      "facts": [
+        {
+          "type": "immigration",
+          "date": "1910",
+          "place": "New York, USA",
+          "text": "Arrived by ship"
+        },
+        {
+          "type": "occupation",
+          "date": "1920",
+          "place": "San Francisco, California, USA",
+          "text": "Carpenter"
+        }
+      ]
+    },
+    {
+      "id": "p-h",
+      "name": "Hilda Example",
+      "sex": "F",
+      "birth": {
+        "date": "1893",
+        "place": "Hamburg, Germany"
+      },
+      "death": {
+        "date": "1970",
+        "place": "San Francisco, California, USA"
+      },
+      "facts": [
+        {
+          "type": "occupation",
+          "date": "1915",
+          "place": "New York, USA",
+          "text": "Nurse"
+        }
+      ]
+    },
+    {
+      "id": "p-i",
+      "name": "Ike Sample",
+      "sex": "M",
+      "birth": {
+        "date": "1885",
+        "place": "Missouri, USA"
+      },
+      "death": {
+        "date": "1950",
+        "place": "Des Moines, Iowa, USA"
+      },
+      "facts": [
+        {
+          "type": "occupation",
+          "date": "1910",
+          "place": "Missouri, USA",
+          "text": "Farmer"
+        },
+        {
+          "type": "residence",
+          "date": "1920",
+          "place": "Iowa, USA",
+          "text": "Lived here"
+        }
+      ]
+    },
+    {
+      "id": "p-j",
+      "name": "June Sample",
+      "sex": "F",
+      "birth": {
+        "date": "1888",
+        "place": "Missouri, USA"
+      },
+      "death": {
+        "date": "1965",
+        "place": "Des Moines, Iowa, USA"
+      },
+      "facts": [
+        {
+          "type": "occupation",
+          "date": "1912",
+          "place": "Missouri, USA",
+          "text": "Miner",
+          "inferred": true,
+          "strength": "possible",
+          "basis": "Sample inference for the screen check."
+        }
+      ]
+    },
+    {
+      "id": "p-k",
+      "name": "Karl Example",
+      "sex": "M",
+      "birth": {
+        "date": "1860",
+        "place": "Hamburg, Germany"
+      },
+      "death": {
+        "date": "1930",
+        "place": "Hamburg, Germany"
+      },
+      "facts": [
+        {
+          "type": "occupation",
+          "date": "1890",
+          "place": "Hamburg, Germany",
+          "text": "Farmer"
+        }
+      ]
+    },
+    {
+      "id": "p-l",
+      "name": "Lena Example",
+      "sex": "F",
+      "birth": {
+        "date": "1862",
+        "place": "Hamburg, Germany"
+      },
+      "death": {
+        "date": "1935",
+        "place": "Hamburg, Germany"
+      }
+    }
+  ],
+  "unions": [
+    {
+      "id": "u-p-a-p-b",
+      "partners": [
+        "p-a",
+        "p-b"
+      ]
+    },
+    {
+      "id": "u-p-c-p-d",
+      "partners": [
+        "p-c",
+        "p-d"
+      ]
+    },
+    {
+      "id": "u-p-e-p-f",
+      "partners": [
+        "p-e",
+        "p-f"
+      ]
+    },
+    {
+      "id": "u-p-g-p-h",
+      "partners": [
+        "p-g",
+        "p-h"
+      ]
+    },
+    {
+      "id": "u-p-i-p-j",
+      "partners": [
+        "p-i",
+        "p-j"
+      ]
+    },
+    {
+      "id": "u-p-k-p-l",
+      "partners": [
+        "p-k",
+        "p-l"
+      ]
+    }
+  ],
+  "sources": [],
+  "views": {
+    "sides": [
+      {
+        "label": "Example side",
+        "roots": [
+          "p-a"
+        ]
+      },
+      {
+        "label": "Sample side",
+        "roots": [
+          "p-b"
+        ]
+      }
+    ]
+  }
+}

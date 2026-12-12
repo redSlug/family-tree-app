@@ -1,0 +1,17 @@
+/**
+ * The private Worker: the app, the family data and the photos, for signed-in people only.
+ * These are DEFAULTS. CI turns them into a deploy config with scripts/provision.mjs (your names and resource ids),
+ * so no account-specific id belongs in this file.
+ */
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "family-tree-members",
+  "main": "worker/private/index.ts",
+  "compatibility_date": "2025-03-10",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "single-page-application" },
+  "r2_buckets": [{ "binding": "DATA", "bucket_name": "family-tree-data" }],
+  "observability": { "enabled": true },
+  "dev": { "port": 8790 }
+}

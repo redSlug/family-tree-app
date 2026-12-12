@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS uploads (id TEXT PRIMARY KEY, person_id TEXT NOT NULL, author TEXT NOT NULL, title TEXT NOT NULL, date TEXT, place TEXT, description TEXT, living INTEGER NOT NULL DEFAULT 0, ext TEXT NOT NULL, bytes INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')), removed INTEGER NOT NULL DEFAULT 0)

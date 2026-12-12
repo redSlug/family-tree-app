@@ -1,0 +1,1 @@
+ALTER TABLE users ADD COLUMN private_additions INTEGER NOT NULL DEFAULT 0
