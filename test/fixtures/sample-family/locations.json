@@ -1,0 +1,285 @@
+{
+ "meta": {
+  "about": "Made-up places for the made-up sample family. Shows the format of locations.json and feeds the Places view in the screen check."
+ },
+ "locations": [
+  {
+   "id": "oakland",
+   "name": "Oakland",
+   "state": "CA",
+   "kind": "city",
+   "parent": null,
+   "lat": 37.8044,
+   "lon": -122.2712,
+   "lookFor": "The old city hall, where the family's records were filed.",
+   "captures": [],
+   "googleMaps": "https://www.google.com/maps/search/?api=1&query=37.8044,-122.2712",
+   "googleMapsIsExact": false,
+   "visits": [
+    {
+     "personId": "p-d",
+     "person": "Dora Example",
+     "type": "birth",
+     "date": "1902",
+     "placeAsWritten": [
+      "Oakland, California, USA"
+     ],
+     "text": "Born in Oakland.",
+     "evidence": [],
+     "status": null
+    }
+   ],
+   "documents": []
+  },
+  {
+   "id": "oakland-12-example-st",
+   "name": "12 Example Street",
+   "state": "CA",
+   "kind": "address",
+   "parent": "oakland",
+   "lat": 37.8101,
+   "lon": -122.2601,
+   "lookFor": "A two-storey house with a bay window (the street was renumbered once).",
+   "captures": [],
+   "googleMaps": "https://www.google.com/maps/search/?api=1&query=37.8101,-122.2601",
+   "googleMapsIsExact": true,
+   "visits": [
+    {
+     "personId": "p-c",
+     "person": "Carl Example",
+     "type": "residence",
+     "date": "1930",
+     "placeAsWritten": [
+      "12 Example St, Oakland"
+     ],
+     "text": "Lived here with his wife and children.",
+     "evidence": [
+      {
+       "title": "City directory, 1930 (sample)",
+       "type": "web",
+       "url": "https://example.com/directory-1930",
+       "summary": "Lists the family at this address."
+      }
+     ],
+     "status": "documented"
+    },
+    {
+     "personId": "p-d",
+     "person": "Dora Example",
+     "type": "residence",
+     "date": "1930",
+     "placeAsWritten": [
+      "12 Example St, Oakland"
+     ],
+     "text": "Lived here with her husband.",
+     "evidence": [],
+     "status": "lead, record not opened"
+    }
+   ],
+   "documents": []
+  },
+  {
+   "id": "sample-hill-cemetery",
+   "name": "Sample Hill Cemetery",
+   "state": "CA",
+   "kind": "cemetery",
+   "parent": "oakland",
+   "lat": 37.8327,
+   "lon": -122.2489,
+   "lookFor": "A shared headstone near the east gate. Ask the office for the plot map.",
+   "captures": [
+    {
+     "file": "captures/sample/office-note.png",
+     "shows": "A note from the cemetery office",
+     "kind": "document"
+    }
+   ],
+   "googleMaps": "https://www.google.com/maps/search/?api=1&query=37.8327,-122.2489",
+   "googleMapsIsExact": true,
+   "visits": [
+    {
+     "personId": "p-c",
+     "person": "Carl Example",
+     "type": "burial",
+     "date": "1975",
+     "placeAsWritten": [
+      "Sample Hill Cemetery, Oakland"
+     ],
+     "text": "Buried beside his wife.",
+     "evidence": [
+      {
+       "title": "Cemetery listing (sample)",
+       "type": "web",
+       "url": "https://example.com/cemetery/carl",
+       "summary": "Plot and dates."
+      },
+      {
+       "id": "no-such-record",
+       "title": "A record that is not in the tree",
+       "type": "death"
+      }
+     ],
+     "status": "documented"
+    },
+    {
+     "personId": "p-d",
+     "person": "Dora Example",
+     "type": "burial",
+     "date": "1980",
+     "placeAsWritten": [
+      "Sample Hill Cemetery, Oakland"
+     ],
+     "text": "Buried beside her husband.",
+     "evidence": [],
+     "status": null
+    }
+   ],
+   "documents": []
+  },
+  {
+   "id": "oakland-5-placeholder-ln",
+   "name": "5 Placeholder Lane",
+   "state": "CA",
+   "kind": "address",
+   "parent": "oakland",
+   "lat": 37.7999,
+   "lon": -122.2301,
+   "lookFor": "Where Adam Example grew up.",
+   "captures": [],
+   "googleMaps": "https://www.google.com/maps/search/?api=1&query=37.7999,-122.2301",
+   "googleMapsIsExact": true,
+   "visits": [
+    {
+     "personId": "p-a",
+     "person": "Adam Example",
+     "type": "residence",
+     "date": "1990",
+     "placeAsWritten": [
+      "5 Placeholder Ln, Oakland"
+     ],
+     "text": "A living person's home: only the admin may see this place.",
+     "evidence": [],
+     "status": null
+    }
+   ],
+   "documents": []
+  },
+  {
+   "id": "des-moines",
+   "name": "Des Moines",
+   "state": "IA",
+   "kind": "city",
+   "parent": null,
+   "lat": 41.5868,
+   "lon": -93.625,
+   "lookFor": "The county courthouse holds the marriage books. Adam Example visited in 2010.",
+   "captures": [],
+   "googleMaps": "https://www.google.com/maps/search/?api=1&query=41.5868,-93.625",
+   "googleMapsIsExact": false,
+   "visits": [
+    {
+     "personId": "p-e",
+     "person": "Evan Sample",
+     "type": "death",
+     "date": "1970",
+     "placeAsWritten": [
+      "Des Moines, Iowa, USA"
+     ],
+     "text": "Died in Des Moines.",
+     "evidence": [
+      {
+       "title": "Obituary (sample)",
+       "type": "web",
+       "url": "https://example.com/obituary/evan"
+      }
+     ],
+     "status": "documented"
+    }
+   ],
+   "documents": []
+  },
+  {
+   "id": "fictional-grove-cemetery",
+   "name": "Fictional Grove Cemetery",
+   "state": "IA",
+   "kind": "cemetery",
+   "parent": "des-moines",
+   "lat": 41.6012,
+   "lon": -93.6001,
+   "lookFor": "Two small stones under an oak tree.",
+   "captures": [],
+   "googleMaps": "https://www.google.com/maps/search/?api=1&query=41.6012,-93.6001",
+   "googleMapsIsExact": true,
+   "visits": [
+    {
+     "personId": "p-f",
+     "person": "Fay Sample",
+     "type": "burial",
+     "date": "1968",
+     "placeAsWritten": [
+      "Fictional Grove, Des Moines"
+     ],
+     "text": "Buried here.",
+     "evidence": [],
+     "status": "secondhand, family story"
+    }
+   ],
+   "documents": [],
+   "themes": [
+    "native-american",
+    "Bad Tag!"
+   ],
+   "themeNotes": {
+    "native-american": "A made-up note about the land this cemetery stands on.",
+    "other-tag": "Dropped, the place has no such tag."
+   }
+  },
+  {
+   "id": "hamburg-de",
+   "name": "Hamburg",
+   "state": "DE",
+   "kind": "city",
+   "parent": null,
+   "lat": 53.5511,
+   "lon": 9.9937,
+   "lookFor": "The harbour the family sailed from.",
+   "captures": [],
+   "googleMaps": "https://www.google.com/maps/search/?api=1&query=53.5511,9.9937",
+   "googleMapsIsExact": false,
+   "visits": [
+    {
+     "personId": "p-g",
+     "person": "Gus Example",
+     "type": "birth",
+     "date": "1870",
+     "placeAsWritten": [
+      "Hamburg, Germany"
+     ],
+     "text": "Born in Hamburg.",
+     "evidence": [
+      {
+       "title": "Emigration list (sample)",
+       "type": "web",
+       "url": "https://example.com/emigration/gus"
+      }
+     ],
+     "status": "documented"
+    },
+    {
+     "personId": "p-k",
+     "person": "Karl Example",
+     "type": "death",
+     "date": "1900",
+     "placeAsWritten": [
+      "Hamburg"
+     ],
+     "text": "Died in Hamburg.",
+     "evidence": [],
+     "status": null
+    }
+   ],
+   "documents": []
+  }
+ ],
+ "skipped": []
+}
