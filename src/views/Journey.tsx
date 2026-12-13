@@ -5,7 +5,7 @@ import { EventLink } from '../components/EventLink';
 import { GuideSearch } from '../components/GuideSearch';
 import { KeyHint } from '../components/KeyHint';
 import { asset, webUrl, type Index } from '../lib';
-import { ageAt, sideLabelsOf, yearNum, type Life, type LifeEvent, type Side } from '../timeline';
+import { ageAt, STORY_MIN_CHAPTERS, sideLabelsOf, yearNum, type Life, type LifeEvent, type Side } from '../timeline';
 import type { Source } from '../types';
 
 interface Props {
@@ -44,7 +44,7 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
   // Journeys tell the story of a life, so graves and burials are left out of the chapters (they stay on the map and in each person's details).
   const lives = useMemo(() => allLives.map((l) => ({ ...l, events: l.events.filter((e) => e.kind !== 'burial') })), [allLives]);
   const guides = useMemo(
-    () => lives.filter((l) => l.events.length >= 2).sort((a, b) => a.person.name.localeCompare(b.person.name)),
+    () => lives.filter((l) => l.events.length >= STORY_MIN_CHAPTERS).sort((a, b) => a.person.name.localeCompare(b.person.name)),
     [lives],
   );
   // The ten fullest stories among the people in view. The chosen side in Settings has already narrowed `lives`, so these are that side's.
@@ -197,7 +197,7 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
       l.person.portraitSrc ? <img className={cls} src={asset(l.person.portraitSrc)} alt="" loading="lazy" /> : <span className={`${cls} jr-ph`} aria-hidden="true">{l.person.name.charAt(0)}</span>;
     const slide = (dir: number) => stripRef.current?.scrollBy({ left: dir * stripRef.current.clientWidth * 0.8, behavior: 'smooth' });
     return (
-      <div className="view jr">
+      <div className="view jr jr-list">
         <div className="jr-list-wrap">
           <h2 className="jr-list-title">Stories{sides.length === 1 ? ` \u00b7 ${sides[0].label}` : ''}</h2>
           <p className="muted jr-list-lead">Pick a life to follow, chapter by chapter.</p>

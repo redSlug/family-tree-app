@@ -1990,6 +1990,7 @@ html, body { overflow-x: hidden; }
   .jr .view-head .field { flex: 1; min-width: 0; }
   .jr .view-head .field select { width: 100%; }
   .view.jr { overflow: hidden; }
+  .view.jr.jr-list { overflow-y: auto; } /* the story list scrolls; only a story's chapter page is fixed */
   .jr .view-head { flex: none; }
   .jr-body { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 8px; }
   .jr-chapter { display: contents; }

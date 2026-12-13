@@ -13,7 +13,7 @@ import { PersonNode, type PersonFlowNode } from './components/PersonNode';
 import { DetailPanel } from './components/DetailPanel';
 import { Lightbox } from './components/Lightbox';
 import { buildIndex, matches, useTree } from './lib';
-import { ancestorSet, buildLives, buildSides } from './timeline';
+import { ancestorSet, buildLives, buildSides, isStory } from './timeline';
 import { TimeRiver } from './views/TimeRiver';
 import { Professions } from './views/Professions';
 import { Religion } from './views/Religion';
@@ -260,7 +260,7 @@ function Tree({ data, showPeople, setShowPeople, settingsMenu }: {
   const has = useMemo(() => {
     const real = data.people.filter((p) => !p.redacted && !p.generic);
     return {
-      journey: lives.some((l) => l.events.filter((e) => e.kind !== 'burial').length >= 2),
+      journey: lives.some(isStory),
       places: (data.locations ?? []).length > 0,
       professions: real.some((p) => p.facts?.some((f) => f.type === 'occupation')),
       religion: real.some((p) => p.religion),
@@ -606,7 +606,7 @@ function Tree({ data, showPeople, setShowPeople, settingsMenu }: {
             index={index}
             onSelect={select}
             onFind={view !== 'tree' ? locateInTree : undefined}
-            onJourney={lives.some((l) => l.person.id === selected.id && l.events.length >= 2) ? (id) => { setSelectedId(id); setJourneyList(false); setView('journey'); } : undefined}
+            onJourney={lives.some((l) => l.person.id === selected.id && isStory(l)) ? (id) => { setSelectedId(id); setJourneyList(false); setView('journey'); } : undefined}
             onOpenSource={setLightbox}
             onClose={() => setSelectedId(null)}
             startFull={selected.id === linked}

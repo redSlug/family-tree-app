@@ -84,6 +84,16 @@ try {
 
     // Journey: on phones the story and In the world are fixed pages; Back / Next do not move between chapters.
     await go('Stories');
+    // The story list must scroll when it is longer than the screen (on phones the chapter page is fixed, the list is not).
+    const listScrolls = await page.evaluate(() => {
+      // Some box around the list has to scroll by touch (overflow hidden only scrolls from code, not a finger).
+      for (let e = document.querySelector('.jr-all')?.parentElement; e; e = e.parentElement) {
+        if (/auto|scroll/.test(getComputedStyle(e).overflowY)) return true;
+        if (getComputedStyle(e).overflowY === 'hidden') return false;
+      }
+      return true; // nothing clips it: the page itself scrolls
+    });
+    if (!listScrolls) fail(`${width}px stories`, 'the story list does not scroll');
     await page.evaluate(() => document.querySelector('.jr-story, .jr-hl')?.click());
     await page.waitForTimeout(500);
     await expect(`${width}px journey`, '.jr-pages', phone);

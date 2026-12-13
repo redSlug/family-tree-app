@@ -143,6 +143,10 @@ export function lifeEvents(p: Person, index: Index): LifeEvent[] {
 }
 
 /** One entry per deceased person who has at least one dated event. */
+/** A life is offered as a story once it has at least this many chapters (graves and burials do not count). Birth-and-death-only lives are left out. */
+export const STORY_MIN_CHAPTERS = 3;
+export const isStory = (l: Life) => l.events.filter((e) => e.kind !== 'burial').length >= STORY_MIN_CHAPTERS;
+
 export function buildLives(data: TreeData, index: Index): Life[] {
   const lives: Life[] = [];
   for (const p of data.people) {

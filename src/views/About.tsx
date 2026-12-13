@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { lifespan, type Index } from '../lib';
 import { classify } from '../professions';
-import { yearNum, type Life, type Side } from '../timeline';
+import { isStory, yearNum, type Life, type Side } from '../timeline';
 import type { GuidePlace, TreeData } from '../types';
 import { useContribMe } from '../components/Contribute';
 import { buildGroups, order, routeUrl } from './Places';
@@ -85,7 +85,7 @@ export function About({ data, index, lives, sides, onGo, onSearch, onTree, onWho
     const realIds = new Set(real.map((p) => p.id));
     const gens = new Set([...gen].filter(([id]) => realIds.has(id)).map(([, g]) => g)).size;
     const oldest = real.map((p) => yearNum(p.birth?.date)).filter((y): y is number => y !== undefined).sort((a, b) => a - b)[0];
-    const stories = lives.filter((l) => !l.person.generic && !l.person.redacted && l.events.filter((e) => e.kind !== 'burial').length >= 2);
+    const stories = lives.filter((l) => !l.person.generic && !l.person.redacted && isStory(l));
     const featured = [...stories]
       .sort((a, b) => b.events.filter((e) => !e.context).length - a.events.filter((e) => !e.context).length || a.start - b.start)
       .slice(0, 4);
