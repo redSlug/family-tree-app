@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { asset, type Index } from '../lib';
-import type { GuideEvidence, GuidePlace, Source } from '../types';
+import type { GuidePlace, Source } from '../types';
 
 interface Props {
   /** Places to visit, already cut by the server to what this viewer may see */
@@ -275,6 +275,35 @@ export function Places({ places, index, selectedId, onSelect, onOpenSource, cove
   );
 }
 
+interface PlaceRecord {
+  key: string;
+  id?: string;
+  title: string;
+  src: string;
+  summary?: string;
+  /** Who this record documents at the place: id to name */
+  people: Map<string, string>;
+}
+
+/** Each scanned record at a place, once, with the family members it backs up. */
+export function recordsAt(place: GuidePlace): PlaceRecord[] {
+  const out = new Map<string, PlaceRecord>();
+  for (const v of place.visits) {
+    for (const e of v.evidence) {
+      if (!e.src) continue;
+      const key = e.id ?? e.src;
+      const r = out.get(key) ?? { key, id: e.id, title: e.title, src: e.src, summary: e.summary, people: new Map<string, string>() };
+      r.summary ??= e.summary;
+      r.people.set(v.personId, v.person);
+      out.set(key, r);
+    }
+  }
+  for (const d of place.documents) {
+    if (d.src && !out.has(d.sourceId)) out.set(d.sourceId, { key: d.sourceId, id: d.sourceId, title: d.title, src: d.src, people: new Map() });
+  }
+  return [...out.values()];
+}
+
 interface ProofProps {
   place: GuidePlace;
   index: Index;
@@ -284,7 +313,7 @@ interface ProofProps {
   onOpenSource: (s: Source) => void;
 }
 
-/** Everything behind one place: each visit with its text and records, the records filed under the place, and photos of it. */
+/** Everything behind one place: each record with who it backs up, photos of the place, then each visit. */
 function Proof({ place, index, person, covered, onClose, onOpenSource }: ProofProps) {
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => close.current?.focus(), []);
@@ -295,17 +324,13 @@ function Proof({ place, index, person, covered, onClose, onOpenSource }: ProofPr
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose, covered]);
 
-  const open = (e: { id?: string; title: string; src?: string; summary?: string }, personId?: string) => {
+  const open = (e: { id?: string; title: string; src?: string; summary?: string }, people: string[] = []) => {
     const known = e.id ? index.sourceById.get(e.id) : undefined;
     if (known) return onOpenSource(known);
-    if (e.src) onOpenSource({ id: `place-${e.src}`, title: e.title, type: 'other', image: '', src: e.src, summary: e.summary, people: personId ? [personId] : [] });
+    if (e.src) onOpenSource({ id: `place-${e.src}`, title: e.title, type: 'other', image: '', src: e.src, summary: e.summary, people });
   };
-  const pic = (e: GuideEvidence | { title: string; thumb?: string; src?: string; id?: string }, personId?: string) =>
-    e.thumb || e.src ? (
-      <button className="pl-ev-img" onClick={() => open(e, personId)} aria-label={`Open ${e.title}`}>
-        <img src={asset((e.thumb ?? e.src)!)} alt={e.title} loading="lazy" />
-      </button>
-    ) : null;
+  const records = recordsAt(place);
+  const scanned = place.visits.filter((v) => v.evidence.some((e) => e.src)).length;
 
   // On the page itself (not inside the view), so the person panel never covers it; a record picture opened from it still goes on top.
   return createPortal(
@@ -321,7 +346,51 @@ function Proof({ place, index, person, covered, onClose, onOpenSource }: ProofPr
           </button>
         </div>
         <div className="pl-proof-body">
-          <h3>Who was here</h3>
+          {records.length > 0 && (
+            <>
+              <h3>Original documents ({records.length})</h3>
+              <ul className="pl-records">
+                {records.map((r) => (
+                  <li key={r.key}>
+                    <button className="pl-rec-img" onClick={() => open(r, [...r.people.keys()])} aria-label={`Open ${r.title}`}>
+                      <img src={asset(r.src)} alt={r.title} loading="lazy" />
+                    </button>
+                    <b>{r.title}</b>
+                    {r.summary && <p className="muted">{r.summary}</p>}
+                    {r.people.size > 0 && (
+                      <p>
+                        Backs up:{' '}
+                        {[...r.people].map(([id, name], k) => (
+                          <span key={id}>
+                            {k > 0 && ', '}
+                            {person(id, name, onClose)}
+                          </span>
+                        ))}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {place.photos.length > 0 && (
+            <>
+              <h3>Photos of the place</h3>
+              <ul className="pl-records">
+                {place.photos.map((ph) => (
+                  <li key={ph.src}>
+                    <button className="pl-rec-img" onClick={() => open({ title: ph.shows ?? `Photo of ${place.name}`, src: ph.src })} aria-label={`Open ${ph.shows ?? `photo of ${place.name}`}`}>
+                      <img src={asset(ph.src)} alt={ph.shows ?? `Photo of ${place.name}`} loading="lazy" />
+                    </button>
+                    {ph.shows && <span>{ph.shows}</span>}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <h3>
+            Who was here ({place.visits.length}) · {scanned} with an original scan
+          </h3>
           <ul className="pl-visits">
             {place.visits.map((v, i) => (
               <li key={i}>
@@ -332,55 +401,32 @@ function Proof({ place, index, person, covered, onClose, onOpenSource }: ProofPr
                 {v.placeAsWritten.length > 0 && <small className="muted">As written: {v.placeAsWritten.join('; ')}</small>}
                 {v.text && <p>{v.text}</p>}
                 {v.status && <p className="muted pl-status">{v.status}</p>}
-                {v.evidence.length > 0 ? (
-                  <ul className="pl-evidence">
+                {v.evidence.length > 0 && (
+                  <p className="pl-cites">
                     {v.evidence.map((e, k) => (
-                      <li key={k}>
-                        {pic(e, v.personId)}
-                        <div>
-                          <b>{e.title}</b>
-                          {e.type && <span className="muted"> · {e.type}</span>}
-                          {e.summary && <p className="muted">{e.summary}</p>}
-                          {e.url && (
-                            <a href={e.url} target="_blank" rel="noreferrer">
-                              Open the web page
-                            </a>
-                          )}
-                        </div>
-                      </li>
+                      <span key={k}>
+                        {k > 0 && '; '}
+                        {e.url ? (
+                          <a href={e.url} target="_blank" rel="noreferrer">
+                            {e.title}
+                          </a>
+                        ) : (
+                          e.title
+                        )}
+                      </span>
                     ))}
-                  </ul>
-                ) : (
-                  <p className="muted pl-status">No record attached yet.</p>
+                  </p>
                 )}
+                {!v.evidence.some((e) => e.src) && <p className="muted pl-status">No original document scan attached to this record yet.</p>}
               </li>
             ))}
           </ul>
           {place.documents.length > 0 && (
             <>
-              <h3>Records filed under this place</h3>
-              <ul className="pl-evidence">
+              <h3>Documents filed here</h3>
+              <ul className="pl-visits">
                 {place.documents.map((d) => (
-                  <li key={d.sourceId}>
-                    {pic({ id: d.sourceId, title: d.title, src: d.src, thumb: d.thumb })}
-                    <div>
-                      <b>{d.title}</b>
-                      <span className="muted"> {[d.type, d.date].filter(Boolean).join(' · ')}</span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {place.photos.length > 0 && (
-            <>
-              <h3>Photos of the place</h3>
-              <ul className="pl-evidence">
-                {place.photos.map((ph) => (
-                  <li key={ph.src}>
-                    {pic({ title: ph.shows ?? `Photo of ${place.name}`, src: ph.src, thumb: ph.thumb })}
-                    <div>{ph.shows && <span>{ph.shows}</span>}</div>
-                  </li>
+                  <li key={d.sourceId}>{[d.title, d.date].filter(Boolean).join(' · ')}</li>
                 ))}
               </ul>
             </>

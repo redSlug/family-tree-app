@@ -571,7 +571,7 @@ function Tree({ data, showPeople, setShowPeople, settingsMenu }: {
           <Journey index={index} sides={sides} lives={lives} personId={selectedId} onPick={(id) => { setSelectedId(id); setJourneyList(false); }} showList={journeyList} onShowList={() => setJourneyList(true)} onOpenSource={setLightbox} onOpenProfessions={() => { setSelectedId(null); setView('professions'); }} onLocate={locateInTree} />
         )}
         {/* Off the Tree tab the chart is hidden but keeps its size: a zero-size chart that is still zooming (Family tree, then Fan straight away) gets a NaN viewport and crashes the page. */}
-        <div className={view === 'tree' ? 'chart' : 'chart chart-off'} aria-hidden={view !== 'tree'}>
+        <div className={view === 'tree' ? 'chart' : 'chart chart-off'} aria-hidden={view !== 'tree'} inert={view !== 'tree'}>
           <ReactFlow
             nodes={nodes}
             edges={edges}
