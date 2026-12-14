@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { handleContrib, LIMITS, pictureType, type ContribEnv } from '../worker/private/contrib';
+import { handleContrib, LIMITS, pictureType, withAddedPortraits, type ContribEnv } from '../worker/private/contrib';
 import type { View } from '../worker/shared/views';
 
 /** An in-memory stand-in for the D1 tables the comments and photos code uses. */
@@ -22,6 +22,7 @@ function fakeDb(seed: { users?: Array<{ email: string; can_contribute: number }>
     if (sql.startsWith('SELECT author, audience FROM uploads')) return uploads.find((u) => u.id === a[0] && !u.removed) ?? null;
     if (sql.startsWith('UPDATE uploads SET removed')) return uploads.filter((u) => u.id === a[0]).forEach((u) => (u.removed = 1));
     if (sql.startsWith('SELECT * FROM uploads WHERE id')) return uploads.find((u) => u.id === a[0] && !u.removed) ?? null;
+    if (sql.startsWith('SELECT * FROM uploads WHERE removed')) return uploads.filter((u) => !u.removed);
     if (sql.startsWith('SELECT * FROM uploads WHERE person_id')) return uploads.filter((u) => u.person_id === a[0] && !u.removed);
     if (sql.startsWith('INSERT INTO uploads')) return uploads.push({ id: a[0], person_id: a[1], author: a[2], title: a[3], date: a[4], place: a[5], description: a[6], living: a[7], ext: a[8], bytes: a[9], audience: a[10], created_at: '2026-01-01 00:00:00', removed: 0 });
     throw new Error(`unexpected SQL: ${sql}`);
@@ -181,4 +182,18 @@ test('someone ticked private: only they and the admin see their comments and pho
   const id = (await photos(kin))[0].id;
   assert.equal((await handleContrib(get(`/photos/${id}.jpg`), env('on', db, b), other, sideView))!.status, 404);
   assert.equal((await handleContrib(get(`/photos/${id}.jpg`), env('on', db, b), kin, sideView))!.status, 200);
+});
+
+test('an added photo stands in as a portrait only where there is none, and only for those who may see the photo', async () => {
+  const { db, uploads } = fakeDb({ users: [{ email: kin.email, can_contribute: 1 }] });
+  const e = env('on', db);
+  await handleContrib(photoForm('ann-example'), e, kin, sideView);
+  await handleContrib(photoForm('bob-example'), e, kin, sideView);
+  const view = { ...sideView, tree: { people: [{ id: 'ann-example' }, { id: 'bob-example', portraitSrc: 'media/portrait-bob-example.webp' }] } } as unknown as View;
+  const portraits = async (who: typeof kin) => (await withAddedPortraits(e, who, view)).people.map((p) => p.portraitSrc);
+  assert.deepEqual(await portraits(kin), [`photos/${uploads[0].id}.thumb.jpg`, 'media/portrait-bob-example.webp']);
+  assert.deepEqual(await portraits({ email: 'b@example.test', layer: 'side-b' }), [undefined, 'media/portrait-bob-example.webp']);
+  uploads[0].living = 1;
+  assert.deepEqual(await portraits(kin), [undefined, 'media/portrait-bob-example.webp']);
+  assert.equal((view.tree.people[0] as { portraitSrc?: string }).portraitSrc, undefined);
 });

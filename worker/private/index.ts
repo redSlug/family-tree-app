@@ -1,7 +1,7 @@
 import { mediaType } from '../shared/data-routes';
 import { identify, PENDING, type IdentityEnv } from '../shared/identity';
 import { handleAdmin, recordRequest, WAITING_PAGE } from './admin';
-import { abilities, handleContrib, modeOf, type ContribEnv } from './contrib';
+import { abilities, handleContrib, withAddedPortraits, modeOf, type ContribEnv } from './contrib';
 import { buildView, type HistoryFile, type ScopeDef, type View } from '../shared/views';
 import type { LocationsFile } from '../shared/places';
 import type { FamilyData } from '../../src/types';
@@ -118,7 +118,9 @@ export default {
     if (url.pathname === '/data/tree.json' || url.pathname === '/data/history.json') {
       const view = await viewFor(env, effective.layer).catch(() => undefined);
       if (!view) return new Response('Not found', { status: 404, headers: NO_STORE });
-      return Response.json(url.pathname === '/data/tree.json' ? view.tree : view.history, { headers: { ...SECURITY, 'cache-control': 'private, no-cache' } });
+      // A database problem only costs the added portraits, never the tree.
+      const body = url.pathname === '/data/tree.json' ? await withAddedPortraits(env, effective, view).catch(() => view.tree) : view.history;
+      return Response.json(body, { headers: { ...SECURITY, 'cache-control': 'private, no-cache' } });
     }
 
     if (url.pathname.startsWith('/media/')) {

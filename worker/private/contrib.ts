@@ -70,6 +70,21 @@ async function privateAuthors(db: D1Database): Promise<Set<string>> {
 }
 const notHidden = (author: string, hidden: Set<string>, who: Identity) => who.layer === 'admin' || author === who.email || !hidden.has(author);
 
+/**
+ * Someone with no portrait from the records gets the first photo added to them as one, if this viewer may see that photo.
+ * The same rules as /photos/ apply, so it is worked out per request and never stored in the shared view.
+ */
+export async function withAddedPortraits(env: ContribEnv, who: Identity, view: View): Promise<View['tree']> {
+  if (!env.DB) return view.tree;
+  const rows = await env.DB.prepare('SELECT * FROM uploads WHERE removed = 0 ORDER BY created_at').all<UploadRow>();
+  const hidden = await privateAuthors(env.DB);
+  const first = new Map<string, string>();
+  for (const u of rows.results ?? []) {
+    if (!first.has(u.person_id) && canSeeUpload(u, view, who) && notHidden(u.author, hidden, who)) first.set(u.person_id, uploadOut(u, who).thumb);
+  }
+  return { ...view.tree, people: view.tree.people.map((p) => (!p.portraitSrc && first.has(p.id) ? { ...p, portraitSrc: first.get(p.id) } : p)) };
+}
+
 /** Handles /api/comments, /api/photos and /photos/*. Returns null for any other path. */
 export async function handleContrib(request: Request, env: ContribEnv, who: Identity, view: View | undefined): Promise<Response | null> {
   const url = new URL(request.url);
