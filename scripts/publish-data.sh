@@ -29,8 +29,9 @@ if [ "$PLACES" = 1 ]; then
   done
 fi
 for name in $(printf '%s\n' "${NAMES[@]+"${NAMES[@]}"}" | sort -u); do
+  [ -f out/media/"$name".webp ] || { echo "missing out/media/$name.webp"; exit 1; }
   for f in out/media/"$name".webp out/media/"$name".thumb.webp; do
-    [ -f "$f" ] || { echo "missing $f"; exit 1; }
+    [ -f "$f" ] || continue # portraits have no thumbnail
     echo "uploading media/$(basename "$f")"
     npx wrangler r2 object put "$BUCKET/media/$(basename "$f")" --file "$f" --content-type image/webp --remote
   done
