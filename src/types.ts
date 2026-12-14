@@ -14,6 +14,18 @@ export interface DatePlace {
   note?: string;
   /** Source ids (see Source.id) */
   sources?: string[];
+  /** The picture at the top of this chapter of the person's story */
+  picture?: ChapterPicture;
+}
+
+/** The picture at the top of a story chapter: a record (often a 'place' picture) and why it matters to this person */
+export interface ChapterPicture {
+  /** Source id */
+  source: string;
+  /** One sentence: what the picture shows and why it matters to this person */
+  caption: string;
+  /** Optional short note on what life was like there and then */
+  background?: string;
 }
 
 export type FactType =
@@ -43,6 +55,8 @@ export interface Fact {
   title?: string;
   /** Background about the world around the person, not a record about them: tagged "background" and never used as a place they lived */
   context?: boolean;
+  /** The picture at the top of this chapter of the person's story */
+  picture?: ChapterPicture;
 }
 
 export interface Person {
@@ -103,6 +117,8 @@ export type SourceType =
   | 'newspaper'
   | 'land'
   | 'photo'
+  /** A picture of a place or its time (an old photo, map or modern view), not a record about the person */
+  | 'place'
   | 'profile'
   | 'pioneer'
   | 'tree'
@@ -127,6 +143,10 @@ export interface Source {
   containsLiving?: boolean;
   /** Never exported to the shared build */
   private?: boolean;
+  /** Who made the picture and its licence, e.g. "Public domain, Wikimedia Commons" */
+  credit?: string;
+  /** Where the picture came from (its page online) */
+  link?: string;
   /** Filled in by the build: web-sized image and thumbnail URLs (relative to site root) */
   src?: string;
   thumb?: string;
@@ -148,6 +168,15 @@ export interface FamilyData {
     sides?: Array<{ label: string; roots: string[]; title?: string }>;
     /** The family's welcome note on the About page: its paragraphs, and who signed it. Kept in the data so this repo holds no family text. */
     welcome?: { text: string[]; signedBy?: string };
+    /** Home page pictures, by source id. Any a viewer may not see are left out. */
+    home?: {
+      /** A short strip of family photos under the title */
+      photos?: Array<{ source: string; caption: string }>;
+      /** A small photo on each "Ways to explore" card, by card: tree, stories, map, river, work, faith */
+      cards?: Record<string, string>;
+      /** One picture per tour in "Visit where they lived", by tour key (see Places.buildGroups), with a line on why it matters */
+      tours?: Record<string, { source: string; caption: string }>;
+    };
     /** Family settings for the historic routes on the map, by route name: which side a route belongs to, and relatives shown travelling it */
     /** A route can also be defined here in full (start, end, color, points...), for routes that belong to this family's story */
     routes?: Array<{ name: string; sideIndex?: number; travellers?: { year: number; caption: string; letters: string[] } } & Partial<Omit<import('./routes').MapRoute, 'name' | 'sideIndex'>>>;

@@ -25,6 +25,15 @@ The Home page's welcome note lives in `family.json` under `views.welcome`, so no
 ```
 
 
+Pictures in stories and on the Home page are also set in `family.json`:
+
+- A record with `"type": "place"` is a picture of a place or its time (an old photo, a map, a view today). Give it `credit` (who made it and its licence) and `link` (where it came from).
+- Any birth, death or fact can have `"picture": { "source": "<record id>", "caption": "...", "background": "..." }`. The picture goes at the top of that story chapter. The caption should say in one sentence why the picture matters to that person. `background` is an optional note on what life was like there. Without a `picture`, a chapter shows the first family photo among its records.
+- `views.home` picks the Home page photos by record id: `photos` (a short strip under the title), `cards` (a small photo on each "Ways to explore" card: `tree`, `stories`, `map`, `river`, `work`, `faith`) and `tours` (one picture and line per tour, by tour key such as `state:KY`). A record a viewer may not see is left out for them.
+
+New pictures go online once with `bash scripts/publish-data.sh <record ids>` (see Hosting).
+
+
 ## Running it on your computer
 
 Put the data repo next to this one (or point `DATA_DIR` at it), then:

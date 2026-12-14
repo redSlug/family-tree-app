@@ -5,7 +5,7 @@
 import { locate, type Loc } from './geo';
 import { LINE_COLORS, ROOT_COLOR } from './layout';
 import type { Index } from './lib';
-import type { Person, Source, TreeData } from './types';
+import type { ChapterPicture, Person, Source, TreeData } from './types';
 
 export type EventKind =
   | 'birth'
@@ -33,6 +33,8 @@ export interface LifeEvent {
   links?: Array<{ label: string; url: string }>;
   /** Background about the world around them, not a record about them */
   context?: boolean;
+  /** The picture at the top of the chapter: the one chosen in the data, else the first family photo among its records */
+  picture?: { source: Source; caption: string; background?: string };
 }
 
 export interface Life {
@@ -74,6 +76,14 @@ function sourcesFrom(index: Index, ids?: string[]): Source[] {
   return (ids ?? []).map((id) => index.sourceById.get(id)).filter((s): s is Source => !!s && !!s.src);
 }
 
+/** The chapter's picture: the one named in the data if this viewer may see it, else the first photo or place picture among its records. */
+function pictureOf(index: Index, chosen: ChapterPicture | undefined, sources: Source[]): LifeEvent['picture'] {
+  const pick = chosen && index.sourceById.get(chosen.source);
+  if (pick?.src) return { source: pick, caption: chosen!.caption, background: chosen!.background };
+  const photo = sources.find((s) => s.type === 'photo' || s.type === 'place');
+  return photo ? { source: photo, caption: photo.title } : undefined;
+}
+
 function partnerName(index: Index, personId: string, partnerIds: string[]): string {
   const other = partnerIds.find((id) => id !== personId);
   const p = other ? index.byId.get(other) : undefined;
@@ -93,6 +103,7 @@ export function lifeEvents(p: Person, index: Index): LifeEvent[] {
       place: p.birth?.place,
       loc: locate(p.birth?.place, p.birth?.state),
       sources: sourcesFrom(index, p.birth?.sources),
+      picture: pictureOf(index, p.birth?.picture, sourcesFrom(index, p.birth?.sources)),
     });
   }
   for (const f of p.facts ?? []) {
@@ -109,6 +120,7 @@ export function lifeEvents(p: Person, index: Index): LifeEvent[] {
       sources: sourcesFrom(index, f.sources),
       links: f.links,
       context: f.context,
+      picture: pictureOf(index, f.picture, sourcesFrom(index, f.sources)),
     });
   }
   for (const u of index.unionsOf.get(p.id) ?? []) {
@@ -136,6 +148,7 @@ export function lifeEvents(p: Person, index: Index): LifeEvent[] {
       place: p.death?.place,
       loc: locate(p.death?.place, p.death?.state),
       sources: sourcesFrom(index, p.death?.sources),
+      picture: pictureOf(index, p.death?.picture, sourcesFrom(index, p.death?.sources)),
     });
   }
   const rank = (e: LifeEvent) => (e.kind === 'birth' ? 0 : e.kind === 'death' || e.kind === 'burial' ? 2 : 1);

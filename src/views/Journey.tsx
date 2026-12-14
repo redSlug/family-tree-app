@@ -335,6 +335,24 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
           ) : (
             ev && (
               <>
+                {ev.picture && (
+                  <figure className="jr-hero">
+                    <button className="jr-hero-pic" onClick={() => onOpenSource(ev.picture!.source)} aria-label={`Open ${ev.picture.source.title}`}>
+                      <img className="jr-hero-bg" src={asset(ev.picture.source.thumb ?? ev.picture.source.src ?? '')} alt="" aria-hidden="true" />
+                      <img className="jr-hero-img" src={asset(ev.picture.source.src ?? '')} alt={ev.picture.caption} />
+                      <span className={`jr-hero-tag${ev.picture.source.type === 'place' ? '' : ' fam'}`}>{ev.picture.source.type === 'place' ? 'The place' : ev.picture.source.type === 'photo' ? 'Family photo' : 'The record'}</span>
+                    </button>
+                    <figcaption>
+                      {ev.picture.caption}
+                      {ev.picture.source.credit && (
+                        <span className="jr-hero-credit">
+                          {' '}
+                          {ev.picture.source.link ? <a href={webUrl(ev.picture.source.link)} target="_blank" rel="noopener noreferrer">{ev.picture.source.credit}</a> : ev.picture.source.credit}
+                        </span>
+                      )}
+                    </figcaption>
+                  </figure>
+                )}
                 <div className="jr-yearline">
                   {idx === 0 && p.portraitSrc && <img className="jr-portrait" src={asset(p.portraitSrc)} alt="" />}
                   <span className="jr-year">{ev.year}</span>
@@ -344,6 +362,12 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
                 <h2>{ev.title}</h2>
                 {ev.place && <p className="jr-place">{ev.place}</p>}
                 {ev.text && <p>{ev.text}</p>}
+                {ev.picture?.background && (
+                  <p className="jr-then">
+                    <b>What it was like</b>
+                    {ev.picture.background}
+                  </p>
+                )}
                 {ev.links && ev.links.length > 0 && (
                   <p className="jr-links">
                     Source{ev.links.length > 1 ? 's' : ''}:{' '}
@@ -355,9 +379,9 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
                     ))}
                   </p>
                 )}
-                {ev.sources.length > 0 && (
+                {ev.sources.some((s) => s.id !== ev.picture?.source.id) && (
                   <div className="jr-pics">
-                    {ev.sources.map((s) => (
+                    {ev.sources.filter((s) => s.id !== ev.picture?.source.id).map((s) => (
                       <figure key={s.id}>
                         <button onClick={() => onOpenSource(s)} aria-label={`Open ${s.title}`}>
                           <img src={asset(s.thumb ?? s.src ?? '')} alt={s.title} loading="lazy" />

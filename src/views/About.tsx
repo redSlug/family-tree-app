@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { lifespan, type Index } from '../lib';
+import { asset, lifespan, type Index } from '../lib';
 import { classify } from '../professions';
 import { isStory, yearNum, type Life, type Side } from '../timeline';
-import type { GuidePlace, TreeData } from '../types';
+import type { GuidePlace, Source, TreeData } from '../types';
 import { useContribMe } from '../components/Contribute';
 import { buildGroups, order, routeUrl } from './Places';
 
@@ -103,6 +103,24 @@ export function About({ data, index, lives, sides, onGo, onSearch, onTree, onWho
   const stops = useMemo(() => (tour ? order(tour.places).filter(hasPoint).slice(0, 10) : []), [tour]);
   const route = stops.length ? routeUrl(stops) : undefined;
 
+  // Home pictures chosen in the data, by record id. A record this viewer may not see is not in their data, so it is simply left out.
+  const home = data.views?.home;
+  const pic = useMemo(() => {
+    const byId = new Map(data.sources.filter((x) => x.src).map((x) => [x.id, x]));
+    return (id?: string): Source | undefined => (id ? byId.get(id) : undefined);
+  }, [data.sources]);
+  const strip = (home?.photos ?? []).flatMap((ph) => {
+    const src = pic(ph.source);
+    return src ? [{ src, caption: ph.caption }] : [];
+  });
+  // The first six tours, each with its picture and line when one is chosen and this viewer may see it. Shown as cards once any tour has a picture.
+  const tourPics = tours.slice(0, 6).map((g) => {
+    const t = home?.tours?.[g.key];
+    const src = pic(t?.source);
+    return { g, src, caption: src ? t?.caption : undefined };
+  }).sort((a, b) => Number(!a.src) - Number(!b.src));
+  const tourCards = tourPics.some((t) => t.src);
+
   const sideOf = (id: string) => sides.find((sd) => sd.ids.has(id))?.color ?? 'var(--accent)';
   const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
@@ -127,6 +145,13 @@ export function About({ data, index, lives, sides, onGo, onSearch, onTree, onWho
   return (
     <div className="view ab">
       <div className="ab-inner">
+        {strip.length > 0 && (
+          <div className="ab-strip">
+            {strip.map((x) => (
+              <img key={x.src.id} src={asset(x.src.thumb ?? x.src.src!)} alt={x.caption} title={x.caption} />
+            ))}
+          </div>
+        )}
         <header className="ab-hero">
           <h2>{data.title}</h2>
           <hr />
@@ -163,7 +188,11 @@ export function About({ data, index, lives, sides, onGo, onSearch, onTree, onWho
             <div className="ab-people">
               {s.featured.map((l) => (
                 <button key={l.person.id} className="ab-person" onClick={() => onStory(l.person.id)}>
-                  <i style={{ background: sideOf(l.person.id) }}>{l.person.name.charAt(0)}</i>
+                  {l.person.portraitSrc ? (
+                    <img className="ab-face" src={asset(l.person.portraitSrc)} alt="" loading="lazy" />
+                  ) : (
+                    <i style={{ background: sideOf(l.person.id) }}>{l.person.name.charAt(0)}</i>
+                  )}
                   <b>{l.person.name}</b>
                   <small>{lifespan(l.person)}</small>
                   <small>{hookOf(l)}</small>
@@ -178,7 +207,7 @@ export function About({ data, index, lives, sides, onGo, onSearch, onTree, onWho
           <div className="ab-cards">
             {cards.filter((c) => c.show).map((c) => (
               <button key={c.key} className="ab-card" onClick={c.go}>
-                {c.icon}
+                {pic(home?.cards?.[c.key]) ? <img className="ab-card-pic" src={asset(pic(home?.cards?.[c.key])!.thumb ?? pic(home?.cards?.[c.key])!.src!)} alt="" loading="lazy" /> : c.icon}
                 <b>{c.title}</b>
                 <span>{c.text}</span>
                 <small>{c.where} {'→'}</small>
@@ -190,6 +219,22 @@ export function About({ data, index, lives, sides, onGo, onSearch, onTree, onWho
         {tour && (
           <section>
             <h3>Visit where they lived</h3>
+            {tourCards ? (
+              <>
+                <p className="muted">Ready-made tours of the houses and towns in the records. Each stop says what to look for when you get there.</p>
+                <div className="ab-tours">
+                  {tourPics.map(({ g, src, caption }) => (
+                    <button key={g.key} className="ab-tourcard" onClick={() => onTour(g.key)}>
+                      {src && <img src={asset(src.thumb ?? src.src!)} alt="" loading="lazy" />}
+                      <b>{g.label}</b>
+                      <small>{g.places.length} {g.places.length === 1 ? 'stop' : 'stops'}</small>
+                      {caption && <span>{caption}</span>}
+                    </button>
+                  ))}
+                </div>
+                {route && <a className="btn primary ab-tours-go" href={route} target="_blank" rel="noreferrer">Open {tour.label} in Google Maps</a>}
+              </>
+            ) : (
             <div className="ab-tour">
               <div className="ab-sketch-wrap"><RouteSketch stops={stops} /></div>
               <div className="ab-tour-text">
@@ -208,6 +253,7 @@ export function About({ data, index, lives, sides, onGo, onSearch, onTree, onWho
                 </div>
               </div>
             </div>
+            )}
           </section>
         )}
 
