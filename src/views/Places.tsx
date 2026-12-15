@@ -29,7 +29,7 @@ const US_STATES: Record<string, string> = {
 const EUROPE = new Set(['AT', 'BE', 'CH', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GB', 'GR', 'HR', 'HU', 'IE', 'IS', 'IT', 'LT', 'LU', 'LV', 'NL', 'NO', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK', 'UK', 'UA']);
 /** A city (or county) with at least this many stops gets its own entry; smaller ones are listed under their state. */
 const MIN_CITY_STOPS = 3;
-/** Google Maps directions take an origin, a destination and up to 8 stops between. */
+/** A Google Maps directions link takes at most 10 stops, so longer routes are split into parts, each starting where the last ended. */
 const MAX_ROUTE = 10;
 
 /** Theme tours, listed after the regions. Each shows every place carrying that tag, wherever it is. */
@@ -114,7 +114,22 @@ export function order(places: GuidePlace[]): GuidePlace[] {
 const point = (p: GuidePlace) => `${p.lat},${p.lon}`;
 
 export function routeUrl(stops: GuidePlace[]): string | undefined {
-  const pts = stops.filter(hasCoords).slice(0, MAX_ROUTE);
+  return routeParts(stops)[0]?.url;
+}
+
+/** The whole route as Google Maps links of up to MAX_ROUTE stops; `from` and `to` are stop numbers, counted from 1. */
+export function routeParts(stops: GuidePlace[]): Array<{ url: string; from: number; to: number }> {
+  const pts = stops.filter(hasCoords);
+  const parts: Array<{ url: string; from: number; to: number }> = [];
+  for (let i = 0; i === 0 || i < pts.length - 1; i += MAX_ROUTE - 1) {
+    const leg = pts.slice(i, i + MAX_ROUTE);
+    const url = legUrl(leg);
+    if (url) parts.push({ url, from: i + 1, to: i + leg.length });
+  }
+  return parts;
+}
+
+function legUrl(pts: GuidePlace[]): string | undefined {
   if (!pts.length) return undefined;
   if (pts.length === 1) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(point(pts[0]))}`;
   const q = new URLSearchParams({ api: '1', origin: point(pts[0]), destination: point(pts[pts.length - 1]) });
@@ -146,8 +161,7 @@ export function Places({ places, index, selectedId, onSelect, onOpenSource, cove
     [groups, proofOnly],
   );
   const current = shown.find((g) => g.key === groupKey) ?? shown[0];
-  const route = current ? routeUrl(current.places) : undefined;
-  const routed = current ? Math.min(MAX_ROUTE, current.places.filter(hasCoords).length) : 0;
+  const route = current ? routeParts(current.places) : [];
 
   const person = (id: string, name: string, then?: () => void) =>
     index.byId.has(id) ? (
@@ -194,11 +208,17 @@ export function Places({ places, index, selectedId, onSelect, onOpenSource, cove
                   {current.label}: {current.places.length} stop{current.places.length === 1 ? '' : 's'}
                 </h2>
                 <div className="pl-actions">
-                  {route && (
-                    <a className="btn" href={route} target="_blank" rel="noreferrer">
-                      Open route in Google Maps{routed < current.places.filter(hasCoords).length ? ` (first ${routed} stops)` : ''}
+                  {route.length === 1 && (
+                    <a className="btn" href={route[0].url} target="_blank" rel="noreferrer">
+                      Open route in Google Maps
                     </a>
                   )}
+                  {route.length > 1 &&
+                    route.map((r, i) => (
+                      <a key={r.url} className="btn" href={r.url} target="_blank" rel="noreferrer" title={`Google Maps route, stops ${r.from} to ${r.to}`}>
+                        Route part {i + 1} (stops {r.from}–{r.to})
+                      </a>
+                    ))}
                   <button className="btn" onClick={() => window.print()}>
                     Print guide
                   </button>

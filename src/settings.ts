@@ -139,12 +139,19 @@ export function applySettings(data: TreeData, s: Settings): TreeData {
 
     const people = data.people.filter((p) => keep.has(p.id));
     const ids = new Set(people.map((p) => p.id));
+    const sources = data.sources.filter((src) => src.people.some((x) => ids.has(x)));
+    const sourceIds = new Set(sources.map((src) => src.id));
+    // Places to visit: only this side's people and records, and only places left with one of them.
+    const locations = data.locations
+      ?.map((pl) => ({ ...pl, visits: pl.visits.filter((v) => ids.has(v.personId)), documents: pl.documents.filter((d) => sourceIds.has(d.sourceId)) }))
+      .filter((pl) => pl.visits.length > 0 || pl.documents.length > 0);
     out = {
       ...out,
       title: side.title ?? out.title,
       people,
       unions: data.unions.filter((u) => u.partners.every((x) => ids.has(x))),
-      sources: data.sources.filter((src) => src.people.some((x) => ids.has(x))),
+      sources,
+      locations,
       defaultRoot: box ? box.id : ids.has(side.roots[0]) ? side.roots[0] : (people[0]?.id ?? data.defaultRoot),
       views: { ...data.views, sides: [side] },
     };
