@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { activeEvents, headlineEntry, type HistoryEvent, type HistoryPicture } from '../history';
 import { Contribute, useJourneyContribute } from '../components/Contribute';
 import { EventLink } from '../components/EventLink';
@@ -74,7 +74,7 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
   );
   // Landing page: a strip of highlights (the six fullest stories), then every story with a sort.
   const highlights = useMemo(() => topStories.slice(0, 6), [topStories]);
-  const [sort, setSort] = useState<'oldest' | 'chapters' | 'name'>('oldest');
+  const [sort, setSort] = useState<'oldest' | 'chapters' | 'name'>('chapters');
   const everyone = useMemo(() => {
     const l = [...guides];
     if (sort === 'oldest') l.sort((a, b) => a.start - b.start || a.person.name.localeCompare(b.person.name));
@@ -83,6 +83,15 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
   }, [guides, sort]);
   const stripRef = useRef<HTMLDivElement>(null);
   const allRef = useRef<HTMLDivElement>(null);
+  // Sorted by most chapters, the list's first row repeats the Highlights above it, so it opens scrolled just past that row.
+  // (On phones the list is not a scroll box, so this does nothing there.)
+  useLayoutEffect(() => {
+    const el = allRef.current;
+    if (!showList || !el) return;
+    const items = [...el.children] as HTMLElement[];
+    const nextRow = items.find((c) => c.offsetTop > items[0].offsetTop);
+    el.scrollTop = sort === 'chapters' && nextRow ? nextRow.offsetTop - items[0].offsetTop : 0;
+  }, [showList, sort]);
   const contrib = useJourneyContribute();
   useEffect(() => {
     contrib.close();
