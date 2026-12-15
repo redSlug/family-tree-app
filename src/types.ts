@@ -97,6 +97,22 @@ export interface Person {
   religion?: { name: string; strength: 'record' | 'likely'; basis: string };
   /** Set by the build when a living person has been redacted */
   redacted?: boolean;
+  /** "Nearby" in the Journey view: a picture of where they were and what it was like, one per chapter year */
+  nearby?: NearbyItem[];
+}
+
+/** A picture of a place and its time beside one chapter of a person's story, with a few facts and where they come from */
+export interface NearbyItem {
+  /** The chapter year it goes with */
+  year: number;
+  title: string;
+  text: string;
+  /** 'then' = made at the time, 'today' = a modern view, 'still' = the thing itself still stands */
+  kind?: 'then' | 'today' | 'still';
+  /** A 'place' record: the picture, its caption (title), credit and source page */
+  source: string;
+  /** Pages the facts come from */
+  links?: Array<{ label: string; url: string }>;
 }
 
 export interface Union {

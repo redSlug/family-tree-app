@@ -31,6 +31,10 @@ Pictures in stories and on the Home page are also set in `family.json`:
 - Any birth, death or fact can have `"picture": { "source": "<record id>", "caption": "...", "background": "..." }`. The picture goes at the top of that story chapter. The caption should say in one sentence why the picture matters to that person. `background` is an optional note on what life was like there. Without a `picture`, a chapter shows the first family photo among its records.
 - `views.home` picks the Home page photos by record id: `photos` (a short strip under the title), `cards` (a small photo on each "Ways to explore" card: `tree`, `stories`, `map`, `river`, `work`, `faith`) and `tours` (one picture and line per tour, by tour key such as `state:KY`). A record a viewer may not see is left out for them.
 
+- A person can have `"nearby": [{ "year", "title", "text", "kind", "source", "links" }]`: a "Nearby in <year>" card beside the first chapter of that year, with a picture of the place and its time. `source` is a `place` record (its title is the caption, its `credit` and `link` say where it came from), `kind` is `then` (made at the time), `today` (a modern view) or `still` (it still stands), and `links` are the pages the facts come from.
+- An event or headline in `history.json` can have `"picture": { "source", "caption", "url" }`, shown with it under "In the world". A `place` record with an empty `people` list goes to every family side.
+- Every picture is a record in the family's own bucket: the app never loads pictures from other sites.
+
 New pictures go online once with `bash scripts/publish-data.sh <record ids>` (see Hosting).
 
 

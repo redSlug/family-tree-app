@@ -16,20 +16,34 @@ export interface HistoryEvent {
   side?: string;
   /** A page to read more, shown as a link beside the text */
   url?: string;
+  /** A picture shown with it in the Journey view */
+  picture?: HistoryPicture;
 }
+
+/** A picture for a world event or headline: a 'place' record in family.json (so it is served from the family's own bucket, never hotlinked). */
+export interface HistoryPicture {
+  /** Source id */
+  source: string;
+  /** What the picture shows, with its date */
+  caption: string;
+  /** The page the facts come from (e.g. the Wikipedia article) */
+  url?: string;
+}
+
+type Headline = { year: number; text: string; side?: string; picture?: HistoryPicture };
 
 /** What data/history.json holds. The app fetches it when it starts (see setHistory), so each visitor gets only their own scope's events. */
 export interface HistoryFile {
   kinds: Array<{ name: string; color: string }>;
   events: HistoryEvent[];
-  headlines: Array<{ year: number; text: string; side?: string }>;
+  headlines: Headline[];
 }
 
 // Filled in place by setHistory, so every module that imported these sees the loaded data.
 export const HISTORY_KINDS: HistoryKind[] = [];
 export const KIND_COLOR: Record<string, string> = {};
 export const HISTORY: HistoryEvent[] = [];
-const HEADLINES: Array<{ year: number; text: string; side?: string }> = [];
+const HEADLINES: Headline[] = [];
 
 export function setHistory(raw: HistoryFile): void {
   HISTORY_KINDS.splice(0, HISTORY_KINDS.length, ...raw.kinds.map((k) => k.name));
@@ -46,12 +60,13 @@ export function visibleFor(item: { side?: string }, sideLabels?: string[]): bool
 
 /** One-line headlines for individual years. */
 
-export function headlineFor(year: number, sideLabels?: string[]): string | undefined {
+/** The headline for a year (or the year either side), with its label as shown ("1849: ..." when it is a neighbouring year) and its picture. */
+export function headlineEntry(year: number, sideLabels?: string[]): { label: string; picture?: HistoryPicture } | undefined {
   const ok = HEADLINES.filter((h) => visibleFor(h, sideLabels));
   const exact = ok.find((h) => h.year === year);
-  if (exact) return exact.text;
+  if (exact) return { label: exact.text, picture: exact.picture };
   const near = ok.find((h) => Math.abs(h.year - year) <= 1);
-  return near ? `${near.year}: ${near.text}` : undefined;
+  return near ? { label: `${near.year}: ${near.text}`, picture: near.picture } : undefined;
 }
 
 export function activeEvents(year: number, sideLabels?: string[]): HistoryEvent[] {

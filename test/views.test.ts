@@ -44,3 +44,27 @@ test('the whole tree opens at the data\'s own root, shows the generic boxes as t
     for (const p of side.people.filter((q) => !q.redacted)) assert.ok(all.people.some((q) => q.id === p.id), `${s.id}: ${p.id} is in the whole tree`);
   }
 });
+
+test('a place picture about no one goes to every family side; any other record about no one, or a private one, does not', () => {
+  const person = (id: string, fatherId?: string) => ({ id, name: id, fatherId });
+  const family = {
+    title: 'T',
+    defaultRoot: 'a',
+    publicDefaultRoot: 'a',
+    people: [person('a'), person('b')],
+    unions: [],
+    sources: [
+      { id: 'world', title: 'A canal', type: 'place', image: 'x.jpg', people: [] },
+      { id: 'world-private', title: 'Hidden', type: 'place', image: 'x.jpg', people: [], private: true },
+      { id: 'loose-record', title: 'A record', type: 'census', image: 'x.jpg', people: [] },
+      { id: 'b-place', title: 'B town', type: 'place', image: 'x.jpg', people: ['b'] },
+    ],
+    views: { sides: [{ label: 'A side', roots: ['a'] }, { label: 'B side', roots: ['b'] }] },
+  };
+  const scopes: ScopeDef[] = [{ id: 'side-a', label: 'A side', root: 'a', start: 'a', sideIndex: 0 }];
+  const files = new Set(family.sources.map((s) => `media/${s.id}.webp`));
+  const view = buildView({ family: family as never, scopes, history: { kinds: [], events: [], headlines: [] }, files }, 'side-a')!;
+  assert.deepEqual(view.tree.sources.map((s) => s.id), ['world']);
+  assert.ok(view.media.has('media/world.webp'));
+  assert.ok(!view.media.has('media/b-place.webp'));
+});

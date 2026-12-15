@@ -209,8 +209,11 @@ export function buildView(input: ViewInput, layer: string): View | undefined {
       return q;
     });
   const unions = share.unions.filter((u) => u.partners.every((x) => keep.has(x)));
-  // A file may only go to a scope if everyone on it is in that scope.
-  const sources = withImage(share.sources.filter((s) => s.people.length > 0 && s.people.every((id) => keep.has(share.rid(id)!))));
+  // A file may only go to a scope if everyone on it is in that scope. A picture of a place or its time that is about no one
+  // (e.g. one shown with a world event) goes to every scope.
+  const sources = withImage(
+    share.sources.filter((s) => (s.people.length > 0 ? s.people.every((id) => keep.has(share.rid(id)!)) : s.type === 'place')),
+  );
   const label = sides[def.sideIndex]?.label ?? def.label;
   const hist = (list: Array<{ side?: string }>) => list.filter((x) => !x.side || label.includes(x.side));
   const media = mediaOf(people, sources);

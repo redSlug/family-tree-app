@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { activeEvents, headlineFor, type HistoryEvent } from '../history';
+import { activeEvents, headlineEntry, type HistoryEvent, type HistoryPicture } from '../history';
 import { Contribute, useJourneyContribute } from '../components/Contribute';
 import { EventLink } from '../components/EventLink';
 import { GuideSearch } from '../components/GuideSearch';
 import { KeyHint } from '../components/KeyHint';
 import { asset, webUrl, type Index } from '../lib';
 import { ageAt, STORY_MIN_CHAPTERS, sideLabelsOf, yearNum, type Life, type LifeEvent, type Side } from '../timeline';
-import type { Source } from '../types';
+import type { NearbyItem, Source } from '../types';
 
 interface Props {
   index: Index;
@@ -29,6 +29,26 @@ const RICH_MIN = 5;
 /** Five people are in the pool; the richest story and two others are shown at the end of a journey, then a Professions button. */
 const POOL = 5;
 const SHOWN_AT_END = 3; // two family picks plus the richest story
+
+/** A picture for an "In the world" entry: its record (a 'place' picture), a caption, and the page it comes from. Nothing if this viewer may not see the record. */
+function WorldPic({ pic, index, onOpen }: { pic?: HistoryPicture; index: Index; onOpen: (s: Source) => void }) {
+  const src = pic && index.sourceById.get(pic.source);
+  if (!pic || !src?.src) return null;
+  return (
+    <span className="jr-wpic">
+      <button onClick={() => onOpen(src)} aria-label={`Open ${pic.caption}`}>
+        <img src={asset(src.src)} alt={pic.caption} loading="lazy" />
+      </button>
+      <span className="jr-wpic-cap">
+        {pic.caption}
+        {src.credit && <>{' \u00b7 '}{src.link ? <a href={webUrl(src.link)} target="_blank" rel="noopener noreferrer">{src.credit}</a> : src.credit}</>}
+        {pic.url && <>{' \u00b7 '}<a href={webUrl(pic.url)} target="_blank" rel="noopener noreferrer">Wikipedia</a></>}
+      </span>
+    </span>
+  );
+}
+
+const nearbyTag = (k: NonNullable<NearbyItem['kind']>) => (k === 'then' ? 'Then' : k === 'today' ? 'Today' : 'Still there');
 
 /** The closing page stays short and cheerful: no graves, nothing already settled, at most three open questions, each trimmed to a sentence or two. */
 const SKIP_FLAG = /tombstone|headstone|gravestone|grave\b|cemetery|inscription|buried|\bsettled\b|^update:|^cross-reference|differ by a day|a day (later|earlier)/i;
@@ -261,11 +281,16 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
   const isLast = idx === chapters;
   const ev: LifeEvent | undefined = life.events[idx];
 
-  const world = ev ? headlineFor(ev.year, sideLabelsOf(p.id, sides)) : undefined;
+  const headline = ev ? headlineEntry(ev.year, sideLabelsOf(p.id, sides)) : undefined;
+  const world = headline?.label;
   const happened = ev ? activeEvents(ev.year, sideLabelsOf(p.id, sides)).filter((e) => e.start === e.end) : [];
   const eras = eraPlan[idx] ?? [];
   const worldCount = (world ? 1 : 0) + happened.length + eras.length;
   const age = ev ? ageAt(p, ev.year) : undefined;
+  // "Nearby": a picture of the place and its time, on the first chapter of its year, if this viewer may see the picture.
+  const nearItem: NearbyItem | undefined = ev && life.events.findIndex((e) => e.year === ev.year) === idx ? p.nearby?.find((n) => n.year === ev.year) : undefined;
+  const nearSrc = nearItem && index.sourceById.get(nearItem.source);
+  const near = nearItem && nearSrc?.src ? { ...nearItem, pic: nearSrc } : undefined;
 
   return (
     <div className="view jr">
@@ -464,10 +489,36 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
           {isLast ? (
             <p className="muted">History for each chapter shows here.</p>
           ) : (
+            <>
+            {near && (
+              <div className="jr-card jr-near">
+                <h4>Nearby in {near.year}</h4>
+                <figure>
+                  <button className="jr-near-pic" onClick={() => onOpenSource(near.pic)} aria-label={`Open ${near.pic.title}`}>
+                    <img src={asset(near.pic.src!)} alt={near.pic.title} loading="lazy" />
+                    {near.kind && <span className="jr-near-tag">{nearbyTag(near.kind)}</span>}
+                  </button>
+                  <figcaption>
+                    {near.pic.title}
+                    {near.pic.credit && <>{' \u00b7 '}{near.pic.link ? <a href={webUrl(near.pic.link)} target="_blank" rel="noopener noreferrer">{near.pic.credit}</a> : near.pic.credit}</>}
+                  </figcaption>
+                </figure>
+                <b className="jr-near-title">{near.title}</b>
+                <p>{near.text}</p>
+                {near.links && near.links.length > 0 && (
+                  <p className="jr-near-links">
+                    {near.links.map((l, n) => (
+                      <span key={l.url}>{n > 0 ? ' \u00b7 ' : ''}<a href={webUrl(l.url)} target="_blank" rel="noopener noreferrer">{l.label}</a></span>
+                    ))}
+                  </p>
+                )}
+              </div>
+            )}
             <div className="jr-card world">
               <h4>In the world {ev ? `in ${ev.year}` : ''}</h4>
                     <div className="jr-slot jr-slot-head">
                       {world && <p className="jr-lead">{world}</p>}
+                      <WorldPic pic={headline?.picture} index={index} onOpen={onOpenSource} />
                       {!world && !eras.length && !happened.length && <p className="muted">Nothing listed for this year yet.</p>}
                     </div>
                     <div className="jr-slot jr-slot-year">
@@ -479,6 +530,7 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
                             <li key={e.name}>
                               <b>{e.kind}:</b> {e.long ?? e.name}
                               <EventLink e={e} />
+                              <WorldPic pic={e.picture} index={index} onOpen={onOpenSource} />
                             </li>
                           ))}
                         </ul>
@@ -495,6 +547,7 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
                             <li key={e.name}>
                               <b>{e.name}</b>
                               <span className="muted"> ({e.start}{'\u2013'}{e.end})</span>
+                              <WorldPic pic={e.picture} index={index} onOpen={onOpenSource} />
                             </li>
                           ))}
                         </ul>
@@ -502,6 +555,7 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
                     )}
                     </div>
             </div>
+            </>
           )}
         </aside>
       </div>
