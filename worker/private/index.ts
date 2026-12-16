@@ -2,7 +2,7 @@ import { mediaType } from '../shared/data-routes';
 import { identify, PENDING, type IdentityEnv } from '../shared/identity';
 import { handleAdmin, recordRequest, WAITING_PAGE } from './admin';
 import { abilities, handleContrib, withAddedPortraits, modeOf, type ContribEnv } from './contrib';
-import { buildView, type HistoryFile, type ScopeDef, type View } from '../shared/views';
+import { buildView, type HistoryFile, type ScopeDef, type View, type ViewInput } from '../shared/views';
 import type { LocationsFile } from '../shared/places';
 import type { FamilyData } from '../../src/types';
 
@@ -26,6 +26,7 @@ interface Source {
   scopes: ScopeDef[];
   history: HistoryFile;
   files: Set<string>;
+  mediaInfo?: ViewInput['mediaInfo'];
   dataBuild?: string;
   locations?: LocationsFile;
 }
@@ -43,16 +44,17 @@ async function json<T>(env: Env, key: string): Promise<T> {
 
 async function loadSource(env: Env): Promise<Source> {
   if (source && Date.now() - source.at < TTL) return source.value;
-  const [family, scopes, history, files] = await Promise.all([
+  const [family, scopes, history, files, mediaInfo] = await Promise.all([
     json<FamilyData>(env, 'family.json'),
     json<{ scopes: ScopeDef[] }>(env, 'scopes.json'),
     json<HistoryFile>(env, 'history.json'),
     json<string[]>(env, 'media-files.json'),
+    json<ViewInput['mediaInfo']>(env, 'media-info.json').catch(() => undefined),
   ]);
   const version = await json<{ commit?: string }>(env, 'data-version.json').catch(() => ({ commit: undefined }));
   // Places to visit are optional: without locations.json the Places view is simply empty.
   const locations = await json<LocationsFile>(env, 'locations.json').catch(() => undefined);
-  source = { at: Date.now(), value: { family, scopes: scopes.scopes, history, files: new Set(files), dataBuild: version.commit, locations } };
+  source = { at: Date.now(), value: { family, scopes: scopes.scopes, history, files: new Set(files), mediaInfo, dataBuild: version.commit, locations } };
   views.clear();
   return source.value;
 }

@@ -94,6 +94,8 @@ export interface ViewInput {
   history: HistoryFile;
   /** Names of the processed picture files that exist, e.g. "media/ab.webp", "media/ab.thumb.webp", "media/portrait-jane.webp" */
   files: Set<string>;
+  /** Each picture's main colour and shape (media-info.json), if the data was published with it */
+  mediaInfo?: Record<string, { color?: string; ratio?: number }>;
   /** The data repo's commit, written next to the data by the deploy (data-version.json) */
   dataBuild?: string;
   /** The data repo's locations.json (places to visit), if there is one */
@@ -111,13 +113,13 @@ export interface View {
 
 /** The view for a layer, or undefined if the layer does not exist. */
 export function buildView(input: ViewInput, layer: string): View | undefined {
-  const { family, scopes, history, files } = input;
+  const { family, scopes, history, files, mediaInfo } = input;
   const sides = family.views?.sides ?? [];
   const meta = { title: family.title, generatedAt: new Date().toISOString(), dataBuild: input.dataBuild, places: family.places };
 
   // Pictures: a source has one if its web-sized file was made; a person has a portrait picture likewise.
   const withImage = (list: Source[]): Source[] =>
-    list.filter((s) => files.has(`media/${s.id}.webp`)).map((s) => ({ ...s, src: `media/${s.id}.webp`, thumb: `media/${s.id}.thumb.webp` }));
+    list.filter((s) => files.has(`media/${s.id}.webp`)).map((s) => ({ ...s, src: `media/${s.id}.webp`, thumb: `media/${s.id}.thumb.webp`, ...mediaInfo?.[s.id] }));
   const withPortraits = (list: Person[]): Person[] =>
     list.map((p) => {
       if (!p.portrait || p.redacted) {

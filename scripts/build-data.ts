@@ -187,7 +187,12 @@ export async function makeImages(sources: Source[], mediaDir = MEDIA_DIR): Promi
     }
     fs.copyFileSync(full, path.join(mediaDir, `${s.id}.webp`));
     fs.copyFileSync(thumb, path.join(mediaDir, `${s.id}.thumb.webp`));
-    out.push({ ...s, src: `media/${s.id}.webp`, thumb: `media/${s.id}.thumb.webp` });
+    // The picture's main colour and shape, so the page can hold its place (a solid box) while the picture loads on a slow connection.
+    const tm = await sharp(thumb).metadata();
+    const { dominant } = await sharp(thumb).stats();
+    const color = `#${[dominant.r, dominant.g, dominant.b].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+    const ratio = tm.width && tm.height ? Math.round((tm.width / tm.height) * 1000) / 1000 : undefined;
+    out.push({ ...s, src: `media/${s.id}.webp`, thumb: `media/${s.id}.thumb.webp`, color, ratio });
   }
   return out;
 }

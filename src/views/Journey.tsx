@@ -4,6 +4,7 @@ import { Contribute, useJourneyContribute } from '../components/Contribute';
 import { EventLink } from '../components/EventLink';
 import { GuideSearch } from '../components/GuideSearch';
 import { KeyHint } from '../components/KeyHint';
+import { Pic } from '../components/Pic';
 import { asset, webUrl, type Index } from '../lib';
 import { ageAt, STORY_MIN_CHAPTERS, sideLabelsOf, yearNum, type Life, type LifeEvent, type Side } from '../timeline';
 import type { NearbyItem, Source } from '../types';
@@ -37,7 +38,7 @@ function WorldPic({ pic, index, onOpen }: { pic?: HistoryPicture; index: Index; 
   return (
     <span className="jr-wpic">
       <button onClick={() => onOpen(src)} aria-label={`Open ${pic.caption}`}>
-        <img src={asset(src.src)} alt={pic.caption} loading="lazy" />
+        <Pic path={src.src} source={src} alt={pic.caption} loading="lazy" />
       </button>
       <span className="jr-wpic-cap">
         {pic.caption}
@@ -373,7 +374,7 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
                   <figure className="jr-hero">
                     <button className="jr-hero-pic" onClick={() => onOpenSource(ev.picture!.source)} aria-label={`Open ${ev.picture.source.title}`}>
                       <img className="jr-hero-bg" src={asset(ev.picture.source.thumb ?? ev.picture.source.src ?? '')} alt="" aria-hidden="true" />
-                      <img className="jr-hero-img" src={asset(ev.picture.source.src ?? '')} alt={ev.picture.caption} />
+                      <Pic className="jr-hero-img" path={ev.picture.source.src ?? ''} source={ev.picture.source} alt={ev.picture.caption} />
                       <span className={`jr-hero-tag${ev.picture.source.type === 'place' ? '' : ' fam'}`}>{ev.picture.source.type === 'place' ? 'The place' : ev.picture.source.type === 'photo' ? 'Family photo' : 'The record'}</span>
                     </button>
                     <figcaption>
@@ -418,7 +419,7 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
                     {ev.sources.filter((s) => s.id !== ev.picture?.source.id).map((s) => (
                       <figure key={s.id}>
                         <button onClick={() => onOpenSource(s)} aria-label={`Open ${s.title}`}>
-                          <img src={asset(s.thumb ?? s.src ?? '')} alt={s.title} loading="lazy" />
+                          <Pic path={s.thumb ?? s.src ?? ''} source={s} alt={s.title} loading="lazy" />
                         </button>
                         <figcaption>{s.title}</figcaption>
                       </figure>
@@ -504,7 +505,7 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
                 <h4>Nearby in {near.year}</h4>
                 <figure>
                   <button className="jr-near-pic" onClick={() => onOpenSource(near.pic)} aria-label={`Open ${near.pic.title}`}>
-                    <img src={asset(near.pic.src!)} alt={near.pic.title} loading="lazy" />
+                    <Pic path={near.pic.src!} source={near.pic} alt={near.pic.title} loading="lazy" />
                     {near.kind && <span className="jr-near-tag">{nearbyTag(near.kind)}</span>}
                   </button>
                   <figcaption>

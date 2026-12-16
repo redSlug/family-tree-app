@@ -14,7 +14,7 @@ DATA_DIR=../family-tree-data npm run layers
 # The private Worker works out each person's view from these files (locations.json is optional), so they are what must be in the bucket.
 DATA=../family-tree-data
 ls out/media | sed 's|^|media/|' | node -e 'const l=require("fs").readFileSync(0,"utf8").split("\n").filter(Boolean);console.log(JSON.stringify(l))' > out/media-files.json
-for f in "$DATA/family.json" "$DATA/scopes.json" "$DATA/history.json" "$DATA/locations.json" out/media-files.json; do
+for f in "$DATA/family.json" "$DATA/scopes.json" "$DATA/history.json" "$DATA/locations.json" out/media-files.json out/media-info.json; do
   [ -f "$f" ] || { echo "skipping $(basename "$f") (not there)"; continue; }
   echo "uploading $(basename "$f")"
   npx wrangler r2 object put "$BUCKET/$(basename "$f")" --file "$f" --content-type application/json --remote

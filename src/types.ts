@@ -166,6 +166,9 @@ export interface Source {
   /** Filled in by the build: web-sized image and thumbnail URLs (relative to site root) */
   src?: string;
   thumb?: string;
+  /** Filled in by the build: the picture's main colour (#rrggbb) and width ÷ height, shown as a solid box while it loads */
+  color?: string;
+  ratio?: number;
 }
 
 export interface FamilyData {

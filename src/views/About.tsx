@@ -4,6 +4,7 @@ import { classify } from '../professions';
 import { isStory, yearNum, type Life, type Side } from '../timeline';
 import type { GuidePlace, Source, TreeData } from '../types';
 import { useContribMe } from '../components/Contribute';
+import { Pic } from '../components/Pic';
 import { buildGroups, order, routeUrl } from './Places';
 
 type Go = 'journey' | 'map' | 'river' | 'professions' | 'religion' | 'places' | 'tree';
@@ -148,7 +149,7 @@ export function About({ data, index, lives, sides, onGo, onSearch, onTree, onWho
         {strip.length > 0 && (
           <div className="ab-strip">
             {strip.map((x) => (
-              <img key={x.src.id} src={asset(x.src.thumb ?? x.src.src!)} alt={x.caption} title={x.caption} />
+              <Pic key={x.src.id} path={x.src.thumb ?? x.src.src!} source={x.src} alt={x.caption} title={x.caption} />
             ))}
           </div>
         )}
@@ -207,7 +208,7 @@ export function About({ data, index, lives, sides, onGo, onSearch, onTree, onWho
           <div className="ab-cards">
             {cards.filter((c) => c.show).map((c) => (
               <button key={c.key} className="ab-card" onClick={c.go}>
-                {pic(home?.cards?.[c.key]) ? <img className="ab-card-pic" src={asset(pic(home?.cards?.[c.key])!.thumb ?? pic(home?.cards?.[c.key])!.src!)} alt="" loading="lazy" /> : c.icon}
+                {pic(home?.cards?.[c.key]) ? <Pic className="ab-card-pic" path={pic(home?.cards?.[c.key])!.thumb ?? pic(home?.cards?.[c.key])!.src!} source={pic(home?.cards?.[c.key])} alt="" loading="lazy" /> : c.icon}
                 <b>{c.title}</b>
                 <span>{c.text}</span>
                 <small>{c.where} {'→'}</small>
@@ -225,7 +226,7 @@ export function About({ data, index, lives, sides, onGo, onSearch, onTree, onWho
                 <div className="ab-tours">
                   {tourPics.map(({ g, src, caption }) => (
                     <button key={g.key} className="ab-tourcard" onClick={() => onTour(g.key)}>
-                      {src && <img src={asset(src.thumb ?? src.src!)} alt="" loading="lazy" />}
+                      {src && <Pic path={src.thumb ?? src.src!} source={src} alt="" loading="lazy" />}
                       <b>{g.label}</b>
                       <small>{g.places.length} {g.places.length === 1 ? 'stop' : 'stops'}</small>
                       {caption && <span>{caption}</span>}
