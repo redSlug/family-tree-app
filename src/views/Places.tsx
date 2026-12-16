@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Pic } from '../components/Pic';
 import { createPortal } from 'react-dom';
-import { asset, type Index } from '../lib';
+import { type Index } from '../lib';
 import type { GuidePlace, Source } from '../types';
 
 interface Props {
@@ -251,7 +252,7 @@ export function Places({ places, index, selectedId, onSelect, onOpenSource, cove
                         {people.length > 4 && <span className="muted">; and {people.length - 4} more</span>}
                       </p>
                       {thumb && (
-                        <img className="pl-thumb" src={asset(thumb.src)} alt={thumb.alt} />
+                        <Pic className="pl-thumb" path={thumb.src} alt={thumb.alt} />
                       )}
                       {current.key.startsWith('theme:') && p.themeNotes?.[current.key.slice(6)] && (
                         <p className="pl-look pl-story">
@@ -373,7 +374,7 @@ function Proof({ place, index, person, covered, onClose, onOpenSource }: ProofPr
                 {records.map((r) => (
                   <li key={r.key}>
                     <button className="pl-rec-img" onClick={() => open(r, [...r.people.keys()])} aria-label={`Open ${r.title}`}>
-                      <img src={asset(r.src)} alt={r.title} loading="lazy" />
+                      <Pic path={r.src} alt={r.title} loading="lazy" />
                     </button>
                     <b>{r.title}</b>
                     {r.summary && <p className="muted">{r.summary}</p>}
@@ -400,7 +401,7 @@ function Proof({ place, index, person, covered, onClose, onOpenSource }: ProofPr
                 {place.photos.map((ph) => (
                   <li key={ph.src}>
                     <button className="pl-rec-img" onClick={() => open({ title: ph.shows ?? `Photo of ${place.name}`, src: ph.src })} aria-label={`Open ${ph.shows ?? `photo of ${place.name}`}`}>
-                      <img src={asset(ph.src)} alt={ph.shows ?? `Photo of ${place.name}`} loading="lazy" />
+                      <Pic path={ph.src} alt={ph.shows ?? `Photo of ${place.name}`} loading="lazy" />
                     </button>
                     {ph.shows && <span>{ph.shows}</span>}
                   </li>

@@ -1,6 +1,7 @@
 import { Contribute } from './Contribute';
+import { Pic } from './Pic';
 import { useEffect, useRef, useState } from 'react';
-import { asset, lifespan, webUrl, type Index } from '../lib';
+import { lifespan, webUrl, type Index } from '../lib';
 import type { DatePlace, Person, Source, TreeData } from '../types';
 
 interface Props {
@@ -145,7 +146,7 @@ export function DetailPanel({ person: p, index, onSelect, onFind, onJourney, onO
             );
           }}
         >
-          <img src={asset(p.portraitSrc)} alt={p.name} />
+          <Pic path={p.portraitSrc} quiet alt={p.name} />
         </button>
       )}
       {p.aka && p.aka.length > 0 && <p className="muted small">Also written: {p.aka.join(' · ')}</p>}
@@ -255,7 +256,7 @@ export function DetailPanel({ person: p, index, onSelect, onFind, onJourney, onO
         <div className="thumbs">
           {sources.map((s) => (
             <button key={s.id} className="thumb" onClick={() => onOpenSource(s)} title={s.title}>
-              {s.thumb && <img src={asset(s.thumb)} alt="" loading="lazy" />}
+              {s.thumb && <Pic path={s.thumb} source={s} alt="" loading="lazy" />}
               <span>{s.title}</span>
             </button>
           ))}

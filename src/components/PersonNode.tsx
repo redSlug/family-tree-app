@@ -1,5 +1,6 @@
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import { asset, birthShort, lifespan } from '../lib';
+import { Pic } from './Pic';
+import { birthShort, lifespan } from '../lib';
 import type { NodeRole } from '../layout';
 import type { Person } from '../types';
 
@@ -44,7 +45,7 @@ export function PersonNode({ data }: NodeProps<PersonFlowNode>) {
             onPhoto(p.id);
           }}
         >
-          <img src={asset(p.portraitSrc)} alt="" loading="lazy" />
+          <Pic path={p.portraitSrc} quiet alt="" loading="lazy" />
         </button>
       )}
       <div className="pn-text">

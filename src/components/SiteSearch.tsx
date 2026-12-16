@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { asset } from '../lib';
+import { Pic } from './Pic';
 import { yearNum } from '../timeline';
 import type { Source, TreeData } from '../types';
 
@@ -122,7 +122,7 @@ export function SiteSearch({ data, onClose, onPerson, onSource }: Props) {
                 onClose();
               }}
             >
-              {r.thumb ? <img src={asset(r.thumb)} alt="" loading="lazy" /> : <span className="ss-ph" aria-hidden="true">{r.kind === 'person' ? r.title.charAt(0) : '☰'}</span>}
+              {r.thumb ? <Pic path={r.thumb} quiet alt="" loading="lazy" /> : <span className="ss-ph" aria-hidden="true">{r.kind === 'person' ? r.title.charAt(0) : '☰'}</span>}
               <span className="ss-body">
                 <b>{r.title}</b>
                 <small className="muted">{r.kind === 'person' ? 'Person' : 'Document'}{r.sub ? ` · ${r.sub}` : ''}</small>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { asset, lifespan, type Index } from '../lib';
+import { lifespan, type Index } from '../lib';
 import { classify } from '../professions';
 import { isStory, yearNum, type Life, type Side } from '../timeline';
 import type { GuidePlace, Source, TreeData } from '../types';
@@ -190,7 +190,7 @@ export function About({ data, index, lives, sides, onGo, onSearch, onTree, onWho
               {s.featured.map((l) => (
                 <button key={l.person.id} className="ab-person" onClick={() => onStory(l.person.id)}>
                   {l.person.portraitSrc ? (
-                    <img className="ab-face" src={asset(l.person.portraitSrc)} alt="" loading="lazy" />
+                    <Pic className="ab-face" path={l.person.portraitSrc} quiet alt="" loading="lazy" />
                   ) : (
                     <i style={{ background: sideOf(l.person.id) }}>{l.person.name.charAt(0)}</i>
                   )}

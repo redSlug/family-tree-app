@@ -224,7 +224,7 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
   if (showList) {
     const years = (l: Life) => `${l.start}${'\u2013'}${l.openEnd ? '' : l.end}`;
     const portrait = (l: Life, cls: string) =>
-      l.person.portraitSrc ? <img className={cls} src={asset(l.person.portraitSrc)} alt="" loading="lazy" /> : <span className={`${cls} jr-ph`} aria-hidden="true">{l.person.name.charAt(0)}</span>;
+      l.person.portraitSrc ? <Pic className={cls} path={l.person.portraitSrc} quiet alt="" loading="lazy" /> : <span className={`${cls} jr-ph`} aria-hidden="true">{l.person.name.charAt(0)}</span>;
     const slide = (dir: number) => stripRef.current?.scrollBy({ left: dir * stripRef.current.clientWidth * 0.8, behavior: 'smooth' });
     return (
       <div className="view jr jr-list">
@@ -389,7 +389,7 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
                   </figure>
                 )}
                 <div className="jr-yearline">
-                  {idx === 0 && p.portraitSrc && <img className="jr-portrait" src={asset(p.portraitSrc)} alt="" />}
+                  {idx === 0 && p.portraitSrc && <Pic className="jr-portrait" path={p.portraitSrc} quiet alt="" />}
                   <span className="jr-year">{ev.year}</span>
                   <span className="muted">{age !== undefined && age >= 0 ? (age === 0 ? 'birth year' : `age ${age}`) : ''}</span>
                 </div>

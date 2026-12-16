@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { Pic } from './Pic';
 import { asset, type Index } from '../lib';
 import type { Source } from '../types';
 
@@ -36,7 +37,7 @@ export function Lightbox({ source, index, onClose, onPerson }: Props) {
           <div className="lb-image">
             {source.src ? (
               <a href={asset(source.src)} target="_blank" rel="noreferrer" title="Open full size">
-                <img src={asset(source.src)} alt={source.title} />
+                <Pic path={source.src} source={source} alt={source.title} />
               </a>
             ) : (
               <p className="muted">Image not available.</p>

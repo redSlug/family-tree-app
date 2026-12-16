@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Pic } from './Pic';
 import type { Source } from '../types';
 
 /** What the server says about the signed-in person (hosted site reads /api/me; Vite dev falls back to a local preview stub). */
@@ -236,7 +237,7 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
                   onOpenSource({ id: `upload-${ph.id}`, title: ph.title, type: 'photo', image: '', src: ph.src, thumb: ph.thumb, people: [personId], date: ph.date ?? undefined, place: ph.place ?? undefined, summary: [ph.description, `Added by ${ph.by}, ${when(ph.created)}.`].filter(Boolean).join(' ') })
                 }
               >
-                <img src={photoHref(ph.thumb)} alt="" loading="lazy" />
+                <Pic path={photoHref(ph.thumb)} alt="" loading="lazy" />
                 <span>{ph.title}{ph.living ? ' (admin only)' : ''}</span>
               </button>
               {(ph.mine || isAdmin) && (
