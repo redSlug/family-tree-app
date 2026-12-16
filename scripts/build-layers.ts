@@ -83,8 +83,6 @@ async function main() {
   const locs = locationSources(readLocations());
   const locIds = new Set(locs.map((s) => s.id));
   const withImages = new Map((await makeImages([...family.sources, ...locs], MEDIA)).filter((s) => !locIds.has(s.id)).map((s) => [s.id, s]));
-  // Each picture's main colour and shape, for the private Worker to put on its sources (it builds them from the raw family.json).
-  write('media-info.json', Object.fromEntries([...withImages].map(([id, s]) => [id, { color: s.color, ratio: s.ratio }])));
   const withPortraits = await makePortraits(family.people, family.sources, MEDIA);
   const full: FamilyData = { ...family, people: withPortraits };
 

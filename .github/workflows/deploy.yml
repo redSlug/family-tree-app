@@ -114,6 +114,14 @@ jobs:
             npx wrangler r2 object put "family-tree-data/data-version.json" --file /tmp/data-version.json --content-type application/json --remote
           fi
 
+      # Each picture's main colour and shape, worked out from the thumbnails already in the bucket (only new ones each time).
+      - name: Save picture colours and shapes
+        continue-on-error: true # cosmetic: a failure here must not stop the deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/media-info.mjs
+
       - name: Deploy the private Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
