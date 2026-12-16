@@ -19,7 +19,7 @@ export interface ContribEnv {
   CONTRIBUTIONS?: string;
 }
 
-export const LIMITS = { photoBytes: 10 * 1024 * 1024, thumbBytes: 512 * 1024, photosPerDay: 20, commentsPerDay: 50, commentChars: 2000, fieldChars: 200, descriptionChars: 2000 };
+export const LIMITS = { photoBytes: 10 * 1024 * 1024, thumbBytes: 512 * 1024, photosPerDay: 20, audioBytes: 15 * 1024 * 1024, audioSeconds: 600, recordingsPerDay: 20, commentsPerDay: 50, commentChars: 2000, fieldChars: 200, descriptionChars: 2000 };
 const HEADERS = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex, nofollow' };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: HEADERS });
 const notFound = () => json({ error: 'Not found' }, 404);
@@ -49,6 +49,24 @@ export function pictureType(b: Uint8Array): 'jpg' | 'png' | 'webp' | null {
   return null;
 }
 const TYPES = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' } as const;
+
+/** Checks the first bytes of a sound file: Chrome and Android record WebM, Safari and iPhone record MP4 (m4a); MP3, Ogg and WAV are also kept. */
+export function audioType(b: Uint8Array): 'webm' | 'm4a' | 'ogg' | 'mp3' | 'wav' | null {
+  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return 'webm';
+  if (b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) return 'm4a';
+  if (b[0] === 0x4f && b[1] === 0x67 && b[2] === 0x67 && b[3] === 0x53) return 'ogg';
+  if ((b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return 'mp3';
+  if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x41 && b[10] === 0x56 && b[11] === 0x45) return 'wav';
+  return null;
+}
+const AUDIO_TYPES = { webm: 'audio/webm', m4a: 'audio/mp4', ogg: 'audio/ogg', mp3: 'audio/mpeg', wav: 'audio/wav' } as const;
+
+interface RecordingRow { audience: string | null; id: string; person_id: string; author: string; title: string; description: string | null; living: number; ext: string; bytes: number; seconds: number | null; created_at: string }
+const canSeeRecording = (r: RecordingRow, view: View, who: Identity) => view.members.has(r.person_id) && audienceOk(r.audience, who) && (r.living === 0 || who.layer === 'admin');
+const recordingOut = (r: RecordingRow, who: Identity) => ({
+  id: r.id, person: r.person_id, by: shownName(r.author), mine: r.author === who.email, title: r.title, description: r.description,
+  living: r.living === 1, seconds: r.seconds, created: r.created_at, src: `recordings/${r.id}.${r.ext}`,
+});
 
 const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const sameOrigin = (request: Request, url: URL) => request.headers.get('origin') === url.origin;
@@ -89,9 +107,33 @@ export async function withAddedPortraits(env: ContribEnv, who: Identity, view: V
 export async function handleContrib(request: Request, env: ContribEnv, who: Identity, view: View | undefined): Promise<Response | null> {
   const url = new URL(request.url);
   const path = url.pathname;
-  if (path !== '/api/comments' && path !== '/api/photos' && !path.startsWith('/photos/')) return null;
+  if (path !== '/api/comments' && path !== '/api/photos' && path !== '/api/recordings' && !path.startsWith('/photos/') && !path.startsWith('/recordings/')) return null;
   if (!env.DB || !view) return notFound();
   const db = env.DB;
+
+  // ---- sound files: only when the viewer may see that recording; Range is answered because Safari will not play a sound without it ----
+  if (path.startsWith('/recordings/')) {
+    const m = /^\/recordings\/([a-f0-9-]{36})\.(webm|m4a|ogg|mp3|wav)$/.exec(path);
+    if (!m) return notFound();
+    const row = await db.prepare('SELECT * FROM recordings WHERE id = ? AND removed = 0').bind(m[1]).first<RecordingRow>();
+    if (!row || row.ext !== m[2] || !canSeeRecording(row, view, who) || !notHidden(row.author, await privateAuthors(db), who)) return notFound();
+    const headers: Record<string, string> = { 'content-type': AUDIO_TYPES[m[2] as keyof typeof AUDIO_TYPES], 'cache-control': 'private, max-age=300', 'x-content-type-options': 'nosniff', 'accept-ranges': 'bytes' };
+    const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range') ?? '');
+    const size = row.bytes;
+    if (range && (range[1] || range[2])) {
+      let start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+      let end = range[1] && range[2] ? Number(range[2]) : size - 1;
+      end = Math.min(end, size - 1);
+      if (start > end) return new Response(null, { status: 416, headers: { ...headers, 'content-range': `bytes */${size}` } });
+      start = Math.max(0, start);
+      const part = await env.DATA.get(`uploads/${m[1]}.${m[2]}`, { range: { offset: start, length: end - start + 1 } });
+      if (!part) return notFound();
+      return new Response(part.body, { status: 206, headers: { ...headers, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': String(end - start + 1) } });
+    }
+    const obj = await env.DATA.get(`uploads/${m[1]}.${m[2]}`);
+    if (!obj) return notFound();
+    return new Response(obj.body, { headers: { ...headers, 'content-length': String(size) } });
+  }
 
   // ---- photo files: only when the viewer may see that upload ----
   if (path.startsWith('/photos/')) {
@@ -113,6 +155,10 @@ export async function handleContrib(request: Request, env: ContribEnv, who: Iden
       const rows = await db.prepare('SELECT id, person_id, author, body, audience, created_at FROM comments WHERE person_id = ? AND removed = 0 ORDER BY id').bind(person).all<{ id: number; author: string; body: string; audience: string | null; created_at: string }>();
       return json({ items: (rows.results ?? []).filter((c) => audienceOk(c.audience, who) && notHidden(c.author, hidden, who)).map((c) => ({ id: c.id, by: shownName(c.author), mine: c.author === who.email, body: c.body, created: c.created_at })) });
     }
+    if (path === '/api/recordings') {
+      const recs = await db.prepare('SELECT * FROM recordings WHERE person_id = ? AND removed = 0 ORDER BY created_at').bind(person).all<RecordingRow>();
+      return json({ items: (recs.results ?? []).filter((r) => canSeeRecording(r, view, who) && notHidden(r.author, hidden, who)).map((r) => recordingOut(r, who)) });
+    }
     const rows = await db.prepare('SELECT * FROM uploads WHERE person_id = ? AND removed = 0 ORDER BY created_at').bind(person).all<UploadRow>();
     return json({ items: (rows.results ?? []).filter((u) => canSeeUpload(u, view, who) && notHidden(u.author, hidden, who)).map((u) => uploadOut(u, who)) });
   }
@@ -123,7 +169,7 @@ export async function handleContrib(request: Request, env: ContribEnv, who: Iden
   // ---- removing: the author or the admin (nothing is erased; it is marked removed) ----
   if (request.method === 'DELETE') {
     const id = url.searchParams.get('id') ?? '';
-    const table = path === '/api/comments' ? 'comments' : 'uploads';
+    const table = path === '/api/comments' ? 'comments' : path === '/api/recordings' ? 'recordings' : 'uploads';
     const row = await db.prepare(`SELECT author, audience FROM ${table} WHERE id = ? AND removed = 0`).bind(id).first<{ author: string; audience: string | null }>();
     if (!row || !audienceOk(row.audience, who)) return notFound();
     if (row.author !== who.email && who.layer !== 'admin') return json({ error: 'Only the person who added it, or the admin, can remove it.' }, 403);
@@ -148,6 +194,33 @@ export async function handleContrib(request: Request, env: ContribEnv, who: Iden
     }
     await db.prepare('INSERT INTO comments (person_id, author, body, audience) VALUES (?, ?, ?, ?)').bind(person, who.email, text, who.layer).run();
     return json({ ok: true });
+  }
+
+  // ---- adding a recording (same permission as adding a photo) ----
+  if (path === '/api/recordings') {
+    if (!can.photo) return json({ error: 'Adding recordings is not turned on for you.' }, 403);
+    const form = await request.formData().catch(() => null);
+    if (!form) return json({ error: 'Not allowed' }, 400);
+    const person = clean(form.get('person'), 200);
+    if (!view.members.has(person)) return notFound();
+    const file = form.get('file');
+    if (!(file instanceof File)) return json({ error: 'Record or choose a sound first.' }, 400);
+    if (file.size > LIMITS.audioBytes) return json({ error: 'That recording is too large (15 MB at most, about 10 minutes).' }, 413);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const ext = audioType(bytes);
+    if (!ext) return json({ error: 'That kind of sound file cannot be added.' }, 415);
+    if (who.layer !== 'admin') {
+      const n = await db.prepare("SELECT COUNT(*) AS n FROM recordings WHERE author = ? AND created_at > datetime('now', '-1 day')").bind(who.email).first<{ n: number }>();
+      if ((n?.n ?? 0) >= LIMITS.recordingsPerDay) return json({ error: 'That is the most recordings for one day. Try again tomorrow.' }, 429);
+    }
+    const id = crypto.randomUUID();
+    const seconds = Math.round(Number(form.get('seconds')));
+    await env.DATA.put(`uploads/${id}.${ext}`, bytes, { httpMetadata: { contentType: AUDIO_TYPES[ext] } });
+    await db
+      .prepare('INSERT INTO recordings (id, person_id, author, title, description, living, ext, bytes, seconds, audience) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, person, who.email, clean(form.get('title'), LIMITS.fieldChars) || 'Recording', clean(form.get('description'), LIMITS.descriptionChars) || null, form.get('living') === '1' ? 1 : 0, ext, bytes.length, seconds > 0 && seconds <= LIMITS.audioSeconds * 2 ? seconds : null, who.layer)
+      .run();
+    return json({ ok: true, id });
   }
 
   // ---- adding a photo (the phone has already made the web-sized copy and the thumbnail) ----

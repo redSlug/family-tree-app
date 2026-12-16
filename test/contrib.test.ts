@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { handleContrib, LIMITS, pictureType, withAddedPortraits, type ContribEnv } from '../worker/private/contrib';
+import { audioType, handleContrib, LIMITS, pictureType, withAddedPortraits, type ContribEnv } from '../worker/private/contrib';
 import type { View } from '../worker/shared/views';
 
 /** An in-memory stand-in for the D1 tables the comments and photos code uses. */
-function fakeDb(seed: { users?: Array<{ email: string; can_contribute: number }>; comments?: any[]; uploads?: any[]; commentsToday?: number; privateEmails?: string[] } = {}) {
+function fakeDb(seed: { users?: Array<{ email: string; can_contribute: number }>; comments?: any[]; uploads?: any[]; recordings?: any[]; commentsToday?: number; privateEmails?: string[] } = {}) {
   const users = seed.users ?? [];
   const comments: any[] = seed.comments ?? [];
   const privateEmails = seed.privateEmails ?? [];
   const uploads: any[] = seed.uploads ?? [];
+  const recordings: any[] = seed.recordings ?? [];
   let nextId = comments.length + 1;
   const run = (sql: string, a: unknown[]) => {
     if (sql.startsWith('SELECT can_contribute FROM users')) return users.find((u) => u.email === a[0]) ?? null;
@@ -25,6 +26,12 @@ function fakeDb(seed: { users?: Array<{ email: string; can_contribute: number }>
     if (sql.startsWith('SELECT * FROM uploads WHERE removed')) return uploads.filter((u) => !u.removed);
     if (sql.startsWith('SELECT * FROM uploads WHERE person_id')) return uploads.filter((u) => u.person_id === a[0] && !u.removed);
     if (sql.startsWith('INSERT INTO uploads')) return uploads.push({ id: a[0], person_id: a[1], author: a[2], title: a[3], date: a[4], place: a[5], description: a[6], living: a[7], ext: a[8], bytes: a[9], audience: a[10], created_at: '2026-01-01 00:00:00', removed: 0 });
+    if (sql.startsWith('SELECT COUNT(*) AS n FROM recordings')) return { n: recordings.filter((u) => u.author === a[0]).length };
+    if (sql.startsWith('SELECT * FROM recordings WHERE id')) return recordings.find((u) => u.id === a[0] && !u.removed) ?? null;
+    if (sql.startsWith('SELECT * FROM recordings WHERE person_id')) return recordings.filter((u) => u.person_id === a[0] && !u.removed);
+    if (sql.startsWith('SELECT author, audience FROM recordings')) return recordings.find((u) => u.id === a[0] && !u.removed) ?? null;
+    if (sql.startsWith('UPDATE recordings SET removed')) return recordings.filter((u) => u.id === a[0]).forEach((u) => (u.removed = 1));
+    if (sql.startsWith('INSERT INTO recordings')) return recordings.push({ id: a[0], person_id: a[1], author: a[2], title: a[3], description: a[4], living: a[5], ext: a[6], bytes: a[7], seconds: a[8], audience: a[9], created_at: '2026-01-01 00:00:00', removed: 0 });
     throw new Error(`unexpected SQL: ${sql}`);
   };
   const stmt = (sql: string, a: unknown[] = []) => ({
@@ -33,7 +40,7 @@ function fakeDb(seed: { users?: Array<{ email: string; can_contribute: number }>
     all: async () => ({ results: run(sql, a) }),
     run: async () => (run(sql, a), {}),
   });
-  return { db: { prepare: (sql: string) => stmt(sql) } as unknown as D1Database, comments, uploads };
+  return { db: { prepare: (sql: string) => stmt(sql) } as unknown as D1Database, comments, uploads, recordings };
 }
 function fakeBucket() {
   const files = new Map<string, Uint8Array>();
@@ -196,4 +203,50 @@ test('an added photo stands in as a portrait only where there is none, and only 
   uploads[0].living = 1;
   assert.deepEqual(await portraits(kin), [undefined, 'media/portrait-bob-example.webp']);
   assert.equal((view.tree.people[0] as { portraitSrc?: string }).portraitSrc, undefined);
+});
+
+const WEBM = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3, 4, 5, 6, 7, 8]);
+const soundForm = (person: string, file: Uint8Array = WEBM, extra: Record<string, string> = {}) => {
+  const f = new FormData();
+  f.set('person', person);
+  f.set('title', 'Grandpa tells the farm story');
+  f.set('seconds', '42');
+  for (const [k, v] of Object.entries(extra)) f.set(k, v);
+  f.set('file', new File([file], 'recording', { type: 'audio/webm' }));
+  return new Request(ORIGIN + '/api/recordings', { method: 'POST', headers: { origin: ORIGIN }, body: f });
+};
+
+test('sound files are recognised by their first bytes, not by what the browser says', () => {
+  assert.equal(audioType(WEBM), 'webm');
+  assert.equal(audioType(new Uint8Array([0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x4d, 0x34, 0x41, 0x20])), 'm4a');
+  assert.equal(audioType(JPEG), null);
+  assert.equal(audioType(new Uint8Array([0x3c, 0x68, 0x74, 0x6d, 0x6c, 0, 0, 0])), null);
+});
+
+test('recordings follow the photo rules: same permission, same visibility, same removal', async () => {
+  const { db, recordings } = fakeDb({ users: [{ email: kin.email, can_contribute: 1 }, { email: other.email, can_contribute: 0 }] });
+  const { bucket } = fakeBucket();
+  assert.equal((await handleContrib(soundForm('ann-example'), env('on', db, bucket), other, sideView))!.status, 403);
+  assert.equal((await handleContrib(soundForm('cara-sample'), env('on', db, bucket), kin, sideView))!.status, 404);
+  assert.equal((await handleContrib(soundForm('ann-example', JPEG), env('on', db, bucket), kin, sideView))!.status, 415);
+  assert.equal((await handleContrib(soundForm('ann-example', new Uint8Array(LIMITS.audioBytes + 1)), env('on', db, bucket), kin, sideView))!.status, 413);
+  assert.equal((await handleContrib(soundForm('ann-example'), env('on', db, bucket), kin, sideView))!.status, 200);
+  assert.equal(recordings[0].audience, 'side-a');
+  const id = recordings[0].id;
+  const items = async (who: typeof kin, view = sideView) => (await (await handleContrib(get('/api/recordings?person=ann-example'), env('on', db, bucket), who, view))!.json()).items;
+  assert.equal((await items(kin)).length, 1);
+  assert.equal((await handleContrib(get(`/recordings/${id}.webm`), env('on', db, bucket), kin, sideView))!.status, 200);
+  assert.equal((await handleContrib(get(`/recordings/${id}.webm`), env('on', db, bucket), { email: 'b@example.test', layer: 'side-b' }, sideView))!.status, 404);
+  assert.equal((await handleContrib(new Request(ORIGIN + `/api/recordings?id=${id}`, { method: 'DELETE', headers: { origin: ORIGIN } }), env('on', db, bucket), other, sideView))!.status, 403);
+  assert.equal((await handleContrib(new Request(ORIGIN + `/api/recordings?id=${id}`, { method: 'DELETE', headers: { origin: ORIGIN } }), env('on', db, bucket), kin, sideView))!.status, 200);
+  assert.equal((await items(kin)).length, 0);
+});
+
+test('a recording marked as a living person\'s voice is for the admin only', async () => {
+  const { db, recordings } = fakeDb({ users: [{ email: kin.email, can_contribute: 1 }] });
+  const { bucket } = fakeBucket();
+  await handleContrib(soundForm('ann-example', WEBM, { living: '1' }), env('on', db, bucket), kin, sideView);
+  const id = recordings[0].id;
+  assert.equal((await handleContrib(get(`/recordings/${id}.webm`), env('on', db, bucket), kin, sideView))!.status, 404);
+  assert.equal((await handleContrib(get(`/recordings/${id}.webm`), env('on', db, bucket), admin, adminView))!.status, 200);
 });

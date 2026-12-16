@@ -1,0 +1,2 @@
+CREATE TABLE IF NOT EXISTS recordings (id TEXT PRIMARY KEY, person_id TEXT NOT NULL, author TEXT NOT NULL, title TEXT NOT NULL, description TEXT, living INTEGER NOT NULL DEFAULT 0, ext TEXT NOT NULL, bytes INTEGER NOT NULL, seconds INTEGER, audience TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), removed INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS recordings_by_person ON recordings (person_id)

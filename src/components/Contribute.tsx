@@ -42,6 +42,15 @@ export function useContribMe(): ContribMe | null {
 interface Comment { id: number; by: string; mine: boolean; body: string; created: string }
 interface Photo { id: string; by: string; mine: boolean; title: string; date: string | null; place: string | null; description: string | null; living: boolean; created: string; src: string; thumb: string }
 
+interface Recording { id: string; by: string; mine: boolean; title: string; description: string | null; living: boolean; seconds: number | null; created: string; src: string }
+const MAX_SECONDS = 600;
+const clock = (n: number) => `${Math.floor(n / 60)}:${String(Math.round(n % 60)).padStart(2, '0')}`;
+/** The sound format this browser can record: WebM on Chrome and Android, MP4 on Safari and iPhone. Empty when it cannot record at all. */
+const recorderType = () =>
+  typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia
+    ? ''
+    : ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t)) ?? '';
+
 const when = (s: string) => {
   const d = new Date(s.replace(' ', 'T') + 'Z');
   return isNaN(+d) ? s : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
@@ -91,6 +100,12 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
   const [notice, setNotice] = useState('');
   const [draft, setDraft] = useState<{ file: File; preview: string } | null>(null);
   const [meta, setMeta] = useState({ title: '', date: '', place: '', description: '', living: false });
+  const [recordings, setRecordings] = useState<Recording[]>([]);
+  const [recorder, setRecorder] = useState<MediaRecorder | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const [clip, setClip] = useState<{ blob: Blob; url: string; seconds: number } | null>(null);
+  const [clipMeta, setClipMeta] = useState({ title: '', living: false });
+  const soundFileRef = useRef<HTMLInputElement>(null);
 
   const sectionRef = useRef<HTMLElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -104,15 +119,17 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
       const r = await fetch(`${path}?person=${encodeURIComponent(personId)}`).catch(() => null);
       return r?.ok ? ((await r.json()) as { items: T[] }).items : [];
     };
-    const [c, p] = await Promise.all([get<Comment>('/api/comments'), get<Photo>('/api/photos')]);
+    const [c, p, r] = await Promise.all([get<Comment>('/api/comments'), get<Photo>('/api/photos'), get<Recording>('/api/recordings')]);
     setComments(c);
     setPhotos(p);
+    setRecordings(r);
   }, [personId, me?.localPreview]);
 
   useEffect(() => {
     if (!me) return;
     setText('');
     setDraft(null);
+    setClip(null);
     setError('');
     setNotice('');
     void refresh();
@@ -136,9 +153,20 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
     window.setTimeout(() => commentBoxRef.current?.focus(), 200);
   }, [commentSignal]);
 
+  // Stop the microphone if the person leaves while recording.
+  useEffect(() => () => { if (recorder?.state === 'recording') recorder.stop(); }, [recorder]);
+  useEffect(() => {
+    if (!recorder) return;
+    const t = window.setInterval(() => setElapsed((n) => n + 1), 1000);
+    return () => window.clearInterval(t);
+  }, [recorder]);
+  useEffect(() => {
+    if (recorder && elapsed >= MAX_SECONDS) recorder.stop();
+  }, [elapsed, recorder]);
+
   if (!me) return null;
   const isAdmin = me.layer === 'admin';
-  if (!me.can.comment && !me.can.photo && comments.length === 0 && photos.length === 0) return null;
+  if (!me.can.comment && !me.can.photo && comments.length === 0 && photos.length === 0 && recordings.length === 0) return null;
 
   const send = async (method: string, path: string, body?: BodyInit, json = false) => {
     setBusy(true);
@@ -220,6 +248,56 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
     }
   };
 
+  const startRecording = async () => {
+    setError('');
+    const type = recorderType();
+    if (!type) {
+      soundFileRef.current?.click();
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream, { mimeType: type });
+      const chunks: BlobPart[] = [];
+      const t0 = Date.now();
+      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      rec.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunks, { type: rec.mimeType || type });
+        setClip({ blob, url: URL.createObjectURL(blob), seconds: Math.round((Date.now() - t0) / 1000) });
+        setRecorder(null);
+      };
+      setElapsed(0);
+      rec.start();
+      setRecorder(rec);
+    } catch {
+      setError('The microphone could not be used. Allow microphone access for this site and try again.');
+    }
+  };
+
+  const saveClip = async () => {
+    if (!clip) return;
+    const title = clipMeta.title || 'Recording';
+    if (me.localPreview) {
+      setRecordings((prev) => [...prev, { id: `local-${Date.now()}`, by: 'you (preview)', mine: true, title, description: null, living: clipMeta.living, seconds: clip.seconds, created: new Date().toISOString().slice(0, 19).replace('T', ' '), src: clip.url }]);
+      setClip(null);
+      setClipMeta({ title: '', living: false });
+      setNotice('Local preview only — recordings save permanently on the live site.');
+      return;
+    }
+    const f = new FormData();
+    f.set('person', personId);
+    f.set('title', title);
+    f.set('seconds', String(clip.seconds));
+    if (clipMeta.living) f.set('living', '1');
+    f.set('file', new File([clip.blob], 'recording', { type: clip.blob.type }));
+    if (await send('POST', '/api/recordings', f)) {
+      URL.revokeObjectURL(clip.url);
+      setClip(null);
+      setClipMeta({ title: '', living: false });
+    }
+  };
+
   const photoHref = (url: string) => (url.startsWith('blob:') || url.startsWith('http') || url.startsWith('/') ? url : `/${url}`);
 
   return (
@@ -287,6 +365,67 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
           <div className="ct-row">
             <button className="btn primary" disabled={busy} onClick={() => void upload()}>{busy ? 'Adding…' : 'Add photo'}</button>
             <button className="btn" disabled={busy} onClick={() => { URL.revokeObjectURL(draft.preview); setDraft(null); }}>Cancel</button>
+          </div>
+        </div>
+      )}
+
+      <h3>Recordings{recordings.length ? ` (${recordings.length})` : ''}</h3>
+      {recordings.length === 0 && !me.can.photo && <p className="muted small">No recordings yet.</p>}
+      <ul className="ct-comments">
+        {recordings.map((r) => (
+          <li key={r.id}>
+            <div className="ct-meta">
+              <b>{r.title}</b>{r.living ? ' (admin only)' : ''} <span className="muted">{r.by}, {when(r.created)}{r.seconds ? `, ${clock(r.seconds)}` : ''}</span>
+              {(r.mine || isAdmin) && (
+                <button
+                  className="link ct-remove"
+                  disabled={busy}
+                  onClick={() => {
+                    if (me.localPreview) setRecordings((prev) => prev.filter((x) => x.id !== r.id));
+                    else if (confirm('Remove this recording for everyone?')) void send('DELETE', `/api/recordings?id=${r.id}`);
+                  }}
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+            <audio controls preload="none" src={photoHref(r.src)} style={{ width: '100%' }} />
+          </li>
+        ))}
+      </ul>
+      {me.can.photo && !clip && !recorder && (
+        <>
+          <button className="btn ct-add" disabled={busy} onClick={() => void startRecording()}>Record a voice memory</button>
+          <input
+            ref={soundFileRef}
+            type="file"
+            accept="audio/*"
+            capture
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) setClip({ blob: file, url: URL.createObjectURL(file), seconds: 0 });
+            }}
+          />
+        </>
+      )}
+      {recorder && (
+        <div className="ct-draft">
+          <p><b>Recording… {clock(elapsed)}</b> <span className="muted small">(stops by itself at {clock(MAX_SECONDS)})</span></p>
+          <button className="btn primary" onClick={() => recorder.stop()}>Stop</button>
+        </div>
+      )}
+      {clip && (
+        <div className="ct-draft">
+          <audio controls src={clip.url} style={{ width: '100%' }} />
+          <input placeholder={`Who is speaking, or what is it? e.g. ${personName.split(' ')[0]} tells the farm story`} value={clipMeta.title} onChange={(e) => setClipMeta({ ...clipMeta, title: e.target.value })} />
+          <label className="ct-check">
+            <input type="checkbox" checked={clipMeta.living} onChange={(e) => setClipMeta({ ...clipMeta, living: e.target.checked })} /> Has the voice of someone alive today (only the admin will see it)
+          </label>
+          <div className="ct-row">
+            <button className="btn primary" disabled={busy} onClick={() => void saveClip()}>{busy ? 'Adding…' : 'Add recording'}</button>
+            <button className="btn" disabled={busy} onClick={() => { URL.revokeObjectURL(clip.url); setClip(null); }}>Discard</button>
           </div>
         </div>
       )}

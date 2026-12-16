@@ -112,7 +112,7 @@ export default {
     if (url.pathname === '/api/me') return Response.json({ email: who.email, layer: effective.layer, isAdmin: who.layer === 'admin', preview, contact: env.ADMIN_EMAIL, contributions: modeOf(env), can: await abilities(env, effective).catch(() => ({ comment: false, photo: false })) }, { headers: NO_STORE });
 
     // Comments and photos added by relatives, cut to the viewer's view exactly like the tree is.
-    if (url.pathname === '/api/comments' || url.pathname === '/api/photos' || url.pathname.startsWith('/photos/')) {
+    if (url.pathname === '/api/comments' || url.pathname === '/api/photos' || url.pathname === '/api/recordings' || url.pathname.startsWith('/photos/') || url.pathname.startsWith('/recordings/')) {
       const view = await viewFor(env, effective.layer).catch(() => undefined);
       return (await handleContrib(request, env, effective, view)) ?? new Response('Not found', { status: 404, headers: NO_STORE });
     }
@@ -143,7 +143,7 @@ export default {
     const headers = new Headers(asset.headers);
     for (const [k, v] of Object.entries(SECURITY)) if (k !== 'content-security-policy') headers.set(k, v);
     // Only this site's own scripts may run; pictures may also be in-memory previews (blob:) or data: icons. No framing, no plugins.
-    headers.set('content-security-policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    headers.set('content-security-policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     return new Response(asset.body, { status: asset.status, statusText: asset.statusText, headers });
   },
 } satisfies ExportedHandler<Env>;
