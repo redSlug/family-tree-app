@@ -153,7 +153,7 @@ try {
     await openPerson();
     await expect(`${width}px person (contributions on)`, '.ct', true);
     await expect(`${width}px person (contributions on)`, '.ct-new textarea', true);
-    await expect(`${width}px person (contributions on)`, '.jr-addmenu', true);
+    await expect(`${width}px person (contributions on)`, '.ct-banner', true);
     await noSideScroll(`${width}px person with comments`);
 
     await page.close();

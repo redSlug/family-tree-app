@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { activeEvents, headlineEntry, type HistoryEvent, type HistoryPicture } from '../history';
-import { AddMenu, Contribute, useJourneyContribute } from '../components/Contribute';
+import { Contribute, ContributeBanner, useJourneyContribute } from '../components/Contribute';
 import { EventLink } from '../components/EventLink';
 import { GuideSearch } from '../components/GuideSearch';
 import { KeyHint } from '../components/KeyHint';
@@ -309,7 +309,6 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
   const addInline = (
     <div className="jr-addinline">
       <button className="btn" onClick={() => onOpenPage(life.person.id)} title="Open their page">{life.person.name.split(' ')[0]}{'\u2019'}s page {'\u203a'}</button>
-      <AddMenu me={contrib.me} name={life.person.name} onPhoto={contrib.openPhoto} onVoice={contrib.openVoice} onComment={contrib.openComment} />
     </div>
   );
 
@@ -321,6 +320,10 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
           <button className="chip" onClick={onShowList}>← All stories</button>
           <KeyHint storageKey="jr-keys-seen" align="left" items={[['Back', '\u2190'], ['Next chapter', '\u2192']]} />
         </div>
+      </div>
+
+      <div className="jr-banner-wrap">
+        <ContributeBanner me={contrib.me} name={life.person.name} onPhoto={contrib.openPhoto} onVoice={contrib.openVoice} onComment={contrib.openComment} />
       </div>
 
       <div

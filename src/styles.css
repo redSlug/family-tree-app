@@ -1847,11 +1847,7 @@ html, body { overflow-x: hidden; }
 .jr-pages, .jr-teaser { display: none; }
 /* Add to the person: on wide screens the buttons sit on the year's row, right-aligned; on phones the Add tab and the top-row button hold them. */
 .jr-addinline { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: none; }
-.jr-addmenu { position: relative; }
-.jr-addmenu .btn { font-weight: 700; }
-.jr-addmenu-list { position: absolute; z-index: 20; right: 0; top: calc(100% + 6px); min-width: 210px; display: flex; flex-direction: column; gap: 2px; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); }
-.jr-addmenu-list button { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
-.jr-addmenu-list button:hover { background: var(--surface-2); }
+
 .jr-add-tiles { display: none; }
 .jr-slot { display: contents; }
 
@@ -2472,9 +2468,21 @@ img.pic-failed.quiet { min-width: 0; min-height: 0; background-image: none; }
 .ct-flash-badge { position: absolute; z-index: 1; left: 6px; top: 6px; padding: 2px 8px; border-radius: 8px; background: var(--accent); color: var(--accent-fg); font-size: 12px; font-weight: 700; }
 /* Add is the brightest button on the page, in light and dark. */
 :root { --add-bg: #fcbf49; --add-fg: #003049; }
-.jr-addmenu .btn.primary { background: var(--add-bg); border-color: var(--add-bg); color: var(--add-fg); }
-.jr-addmenu .btn.primary:hover { filter: brightness(0.95); }
 @media (max-width: 700px) {
   .panel .actions { flex-wrap: wrap; }
   .panel .actions .btn { min-height: 48px; }
 }
+
+/* "Have a photo, a voice or a story?": one clear banner with three big labeled buttons. In the page flow, so zooming in only wraps the buttons. */
+.ct-banner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; margin: 0 0 12px; padding: 12px 14px; border: 2px solid var(--add-bg); border-radius: 14px; background: color-mix(in srgb, var(--add-bg) 14%, var(--surface)); color: var(--text); }
+.ct-banner-text { display: grid; gap: 2px; flex: 1 1 260px; min-width: 0; }
+.ct-banner-text b { font: 700 17px var(--serif); }
+.ct-banner-text span { font-size: 14px; color: var(--muted); }
+.ct-banner-btns { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 auto; justify-content: flex-end; }
+.ct-banner-btns button { flex: 1 1 150px; min-height: 48px; padding: 0 16px; border: 2px solid var(--add-bg); border-radius: 12px; background: var(--add-bg); color: var(--add-fg); font-size: 15px; font-weight: 700; cursor: pointer; }
+.ct-banner-btns button:hover { filter: brightness(0.95); }
+.jr-banner-wrap { flex: none; }
+.jr-banner-wrap .ct-banner { margin-bottom: 8px; }
+@media (max-width: 700px) { .jr-banner-wrap { display: none; } } /* phones use the Add tab */
+.ct-addtile { flex: none; width: 150px; min-height: 110px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 2px dashed var(--text); border-radius: 10px; background: var(--surface); color: var(--text); font-size: 14px; font-weight: 700; cursor: pointer; }
+.ct-addtile span { font-size: 24px; }

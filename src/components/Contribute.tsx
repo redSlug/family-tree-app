@@ -455,10 +455,16 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
 
       {empty && <p className="muted ct-empty">Nothing here yet. Be the first to share a photo, a voice memory or a story about {first}.</p>}
 
-      {photos.length > 0 && (
+      {(photos.length > 0 || canRecord) && (
         <>
           <h4 className="ct-sub">Photos ({photos.length})</h4>
           <div className="ct-strip">
+            {canRecord && (
+              <button className="ct-addtile" onClick={() => fileRef.current?.click()} aria-label="Add a photo">
+                <span aria-hidden="true">{'\u{1F4F7}'}</span>
+                Your photo
+              </button>
+            )}
             {photos.map((ph) => (
               <figure key={ph.id} id={`ct-photo:${ph.id}`} className={flash === `photo:${ph.id}` ? 'ct-photo ct-flash' : 'ct-photo'}>
                 {flash === `photo:${ph.id}` && <span className="ct-flash-badge">Yours, just now</span>}
@@ -542,32 +548,21 @@ export function useJourneyContribute() {
   return { me, open, photoSig, commentSig, voiceSig, openVoice, openPhoto, openComment, close };
 }
 
-/** One bright "+ Add" button that opens a short menu: photo, voice memory, comment. Used on the journey page and the person's page. */
-export function AddMenu({ me, name, onPhoto, onVoice, onComment }: { me: ContribMe | null; name: string; onPhoto: () => void; onVoice: () => void; onComment: () => void }) {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: Event) => {
-      if (e.type === 'keydown' && (e as KeyboardEvent).key !== 'Escape') return;
-      if (e.type === 'click' && (e.target as Element).closest('.jr-addmenu')) return;
-      setOpen(false);
-    };
-    document.addEventListener('click', close);
-    document.addEventListener('keydown', close);
-    return () => { document.removeEventListener('click', close); document.removeEventListener('keydown', close); };
-  }, [open]);
+/** A banner that asks the question and offers the three ways to add: photo, voice memory, comment. In the page flow, so zooming in only wraps the buttons. */
+export function ContributeBanner({ me, name, onPhoto, onVoice, onComment }: { me: ContribMe | null; name: string; onPhoto: () => void; onVoice: () => void; onComment: () => void }) {
   if (!me || (!me.can.photo && !me.can.comment)) return null;
-  const choose = (go: () => void) => () => { setOpen(false); go(); };
+  const first = name.split(' ')[0];
   return (
-    <div className="jr-addmenu">
-      <button className="btn primary" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>+ Add {'\u25BE'}</button>
-      {open && (
-        <div className="jr-addmenu-list" role="menu" aria-label={`Add to ${name}`}>
-          {me.can.photo && <button role="menuitem" onClick={choose(onPhoto)}>{'\u{1F4F7}'} Add a photo</button>}
-          {me.can.photo && <button role="menuitem" onClick={choose(onVoice)}>{'\u{1F399}\uFE0F'} Add a voice memory</button>}
-          {me.can.comment && <button role="menuitem" onClick={choose(onComment)}>{'\u{1F4AC}'} Add a comment</button>}
-        </div>
-      )}
-    </div>
+    <section className="ct-banner" aria-label={`Add to ${name}`}>
+      <div className="ct-banner-text">
+        <b>Have a photo, a voice or a story about {first}?</b>
+        <span>Add it here. Everyone in the family will see it.</span>
+      </div>
+      <div className="ct-banner-btns">
+        {me.can.photo && <button onClick={onPhoto}>{'\u{1F4F7}'} Add a photo</button>}
+        {me.can.photo && <button onClick={onVoice}>{'\u{1F399}\uFE0F'} Record a voice memory</button>}
+        {me.can.comment && <button onClick={onComment}>{'\u{1F4AC}'} Write a comment</button>}
+      </div>
+    </section>
   );
 }

@@ -1,4 +1,4 @@
-import { AddMenu, Contribute, useContribMe } from './Contribute';
+import { Contribute, ContributeBanner, useContribMe } from './Contribute';
 import { Pic } from './Pic';
 import { useEffect, useRef, useState } from 'react';
 import { lifespan, webUrl, type Index } from '../lib';
@@ -122,8 +122,9 @@ export function DetailPanel({ person: p, index, onSelect, onFind, onJourney, onO
             Find in tree
           </button>
         )}
-        <AddMenu me={me} name={p.name} onPhoto={() => setPhotoSig((n) => n + 1)} onVoice={() => setVoiceSig((n) => n + 1)} onComment={() => setCommentSig((n) => n + 1)} />
       </div>
+
+      <ContributeBanner me={me} name={p.name} onPhoto={() => setPhotoSig((n) => n + 1)} onVoice={() => setVoiceSig((n) => n + 1)} onComment={() => setCommentSig((n) => n + 1)} />
 
       <>
       {p.portraitSrc && (
