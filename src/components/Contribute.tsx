@@ -298,61 +298,88 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
   };
 
   const photoHref = (url: string) => (url.startsWith('blob:') || url.startsWith('http') || url.startsWith('/') ? url : `/${url}`);
+  const first = personName.split(' ')[0];
+  const canRecord = me.can.photo;
+  const empty = comments.length === 0 && photos.length === 0 && recordings.length === 0;
+  const remove = (label: string, path: string, local: () => void) => (
+    <button
+      className="link ct-remove"
+      disabled={busy}
+      onClick={() => {
+        if (me.localPreview) local();
+        else if (confirm(label)) void send('DELETE', path);
+      }}
+    >
+      Remove
+    </button>
+  );
 
   return (
     <section className="section ct" ref={sectionRef}>
-      <p className="ct-ask">Do you know more about {personName.split(' ')[0]}? Share a memory, correct a date{me.can.photo ? ', or add a photo' : ''}.</p>
-      <h3>Photos from relatives{photos.length ? ` (${photos.length})` : ''}</h3>
-      {photos.length > 0 && (
-        <div className="thumbs">
-          {photos.map((ph) => (
-            <div key={ph.id} className="ct-photo">
-              <button
-                className="thumb"
-                title={ph.title}
-                onClick={() =>
-                  onOpenSource({ id: `upload-${ph.id}`, title: ph.title, type: 'photo', image: '', src: ph.src, thumb: ph.thumb, people: [personId], date: ph.date ?? undefined, place: ph.place ?? undefined, summary: [ph.description, `Added by ${ph.by}, ${when(ph.created)}.`].filter(Boolean).join(' ') })
-                }
-              >
-                <Pic path={photoHref(ph.thumb)} alt="" loading="lazy" />
-                <span>{ph.title}{ph.living ? ' (admin only)' : ''}</span>
-              </button>
-              {(ph.mine || isAdmin) && (
-                <button
-                  className="link ct-remove"
-                  disabled={busy}
-                  onClick={() => {
-                    if (me.localPreview) setPhotos((prev) => prev.filter((x) => x.id !== ph.id));
-                    else if (confirm('Remove this photo for everyone?')) void send('DELETE', `/api/photos?id=${ph.id}`);
+      <h3 className="ct-title">From the family</h3>
+
+      {(me.can.comment || canRecord) && (
+        <div className="ct-new">
+          {me.can.comment && (
+            <textarea
+              ref={commentBoxRef}
+              aria-label={`Share a memory or a fact about ${first}`}
+              placeholder={`Share a memory or a fact about ${first}…`}
+              rows={2}
+              maxLength={2000}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
+          )}
+          <div className="ct-bar">
+            {canRecord && !draft && (
+              <label className="btn ct-add ct-add-photo">
+                <span aria-hidden="true">{'\u{1F4F7}'}</span> Photo
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) setDraft({ file, preview: URL.createObjectURL(file) });
                   }}
-                >
-                  Remove
+                />
+              </label>
+            )}
+            {canRecord && !clip && !recorder && (
+              <>
+                <button className="btn ct-add" disabled={busy} onClick={() => void startRecording()}>
+                  <span aria-hidden="true">{'\u{1F399}\uFE0F'}</span> Voice
                 </button>
-              )}
-            </div>
-          ))}
+                <input
+                  ref={soundFileRef}
+                  type="file"
+                  accept="audio/*"
+                  capture
+                  hidden
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) setClip({ blob: file, url: URL.createObjectURL(file), seconds: 0 });
+                  }}
+                />
+              </>
+            )}
+            {me.can.comment && (
+              <button className="btn primary ct-post" disabled={busy || !text.trim()} onClick={() => void post()}>
+                Post
+              </button>
+            )}
+          </div>
         </div>
       )}
-      {me.can.photo && !draft && (
-        <label className="btn ct-add">
-          Add a photo
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = '';
-              if (file) setDraft({ file, preview: URL.createObjectURL(file) });
-            }}
-          />
-        </label>
-      )}
+
       {draft && (
         <div className="ct-draft">
           <img src={draft.preview} alt="The photo you chose" />
-          <input placeholder={`What is it? e.g. ${personName.split(' ')[0]} on the farm`} value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} />
+          <input placeholder={`What is it? e.g. ${first} on the farm`} value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} />
           <div className="ct-two">
             <input placeholder="When (e.g. abt 1910)" value={meta.date} onChange={(e) => setMeta({ ...meta, date: e.target.value })} />
             <input placeholder="Where" value={meta.place} onChange={(e) => setMeta({ ...meta, place: e.target.value })} />
@@ -367,104 +394,86 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
           </div>
         </div>
       )}
-
-      <h3>Recordings{recordings.length ? ` (${recordings.length})` : ''}</h3>
-      {recordings.length === 0 && !me.can.photo && <p className="muted small">No recordings yet.</p>}
-      <ul className="ct-comments">
-        {recordings.map((r) => (
-          <li key={r.id}>
-            <div className="ct-meta">
-              <b>{r.title}</b> <span className="muted">{r.by}, {when(r.created)}{r.seconds ? `, ${clock(r.seconds)}` : ''}</span>
-              {(r.mine || isAdmin) && (
-                <button
-                  className="link ct-remove"
-                  disabled={busy}
-                  onClick={() => {
-                    if (me.localPreview) setRecordings((prev) => prev.filter((x) => x.id !== r.id));
-                    else if (confirm('Remove this recording for everyone?')) void send('DELETE', `/api/recordings?id=${r.id}`);
-                  }}
-                >
-                  Remove
-                </button>
-              )}
-            </div>
-            <audio controls preload="none" src={photoHref(r.src)} style={{ width: '100%' }} />
-          </li>
-        ))}
-      </ul>
-      {me.can.photo && !clip && !recorder && (
-        <>
-          <button className="btn ct-add" disabled={busy} onClick={() => void startRecording()}>Record a voice memory</button>
-          <input
-            ref={soundFileRef}
-            type="file"
-            accept="audio/*"
-            capture
-            hidden
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = '';
-              if (file) setClip({ blob: file, url: URL.createObjectURL(file), seconds: 0 });
-            }}
-          />
-        </>
-      )}
       {recorder && (
         <div className="ct-draft">
-          <p><b>Recording… {clock(elapsed)}</b> <span className="muted small">(stops by itself at {clock(MAX_SECONDS)})</span></p>
+          <p><span className="ct-rec-dot" aria-hidden="true" /> <b>Recording… {clock(elapsed)}</b> <span className="muted small">(stops by itself at {clock(MAX_SECONDS)})</span></p>
           <button className="btn primary" onClick={() => recorder.stop()}>Stop</button>
         </div>
       )}
       {clip && (
         <div className="ct-draft">
           <audio controls src={clip.url} style={{ width: '100%' }} />
-          <input placeholder={`Who is speaking, or what is it? e.g. ${personName.split(' ')[0]} tells the farm story`} value={clipMeta.title} onChange={(e) => setClipMeta({ ...clipMeta, title: e.target.value })} />
+          <input placeholder={`Who is speaking, or what is it? e.g. ${first} tells the farm story`} value={clipMeta.title} onChange={(e) => setClipMeta({ ...clipMeta, title: e.target.value })} />
           <div className="ct-row">
             <button className="btn primary" disabled={busy} onClick={() => void saveClip()}>{busy ? 'Adding…' : 'Add recording'}</button>
             <button className="btn" disabled={busy} onClick={() => { URL.revokeObjectURL(clip.url); setClip(null); }}>Discard</button>
           </div>
         </div>
       )}
-
-      <h3>Comments{comments.length ? ` (${comments.length})` : ''}</h3>
-      {comments.length === 0 && <p className="muted small">No comments yet.</p>}
-      <ul className="ct-comments">
-        {comments.map((c) => (
-          <li key={c.id}>
-            <div className="ct-meta">
-              <b>{c.by}</b> <span className="muted">{when(c.created)}</span>
-              {(c.mine || isAdmin) && (
-                <button
-                  className="link ct-remove"
-                  disabled={busy}
-                  onClick={() => {
-                    if (me.localPreview) setComments((prev) => prev.filter((x) => x.id !== c.id));
-                    else if (confirm('Remove this comment?')) void send('DELETE', `/api/comments?id=${c.id}`);
-                  }}
-                >
-                  Remove
-                </button>
-              )}
-            </div>
-            <p>{c.body}</p>
-          </li>
-        ))}
-      </ul>
-      {me.can.comment && (
-        <div className="ct-new">
-          <textarea
-            ref={commentBoxRef}
-            placeholder={`Share a memory or a fact about ${personName.split(' ')[0]}`}
-            rows={3}
-            maxLength={2000}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
-          <button className="btn primary" disabled={busy || !text.trim()} onClick={() => void post()}>Post comment</button>
-        </div>
-      )}
       {notice && <p className="muted small">{notice}</p>}
       {error && <p className="error small">{error}</p>}
+
+      {empty && <p className="muted ct-empty">Nothing here yet. Be the first to share a photo, a voice memory or a story about {first}.</p>}
+
+      {photos.length > 0 && (
+        <>
+          <h4 className="ct-sub">Photos ({photos.length})</h4>
+          <div className="ct-strip">
+            {photos.map((ph) => (
+              <figure key={ph.id} className="ct-photo">
+                <button
+                  className="ct-pic"
+                  title={ph.title}
+                  onClick={() =>
+                    onOpenSource({ id: `upload-${ph.id}`, title: ph.title, type: 'photo', image: '', src: ph.src, thumb: ph.thumb, people: [personId], date: ph.date ?? undefined, place: ph.place ?? undefined, summary: [ph.description, `Added by ${ph.by}, ${when(ph.created)}.`].filter(Boolean).join(' ') })
+                  }
+                >
+                  <Pic path={photoHref(ph.thumb)} alt={ph.title} loading="lazy" />
+                </button>
+                <figcaption>
+                  <b>{ph.title}{ph.living ? ' (admin only)' : ''}</b>
+                  <span className="muted">{ph.by}</span>
+                  {(ph.mine || isAdmin) && remove('Remove this photo for everyone?', `/api/photos?id=${ph.id}`, () => setPhotos((prev) => prev.filter((x) => x.id !== ph.id)))}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        </>
+      )}
+
+      {recordings.length > 0 && (
+        <>
+          <h4 className="ct-sub">Voice memories ({recordings.length})</h4>
+          <ul className="ct-cards">
+            {recordings.map((r) => (
+              <li key={r.id}>
+                <div className="ct-meta">
+                  <b>{r.title}</b> <span className="muted">{r.by}, {when(r.created)}{r.seconds ? `, ${clock(r.seconds)}` : ''}</span>
+                  {(r.mine || isAdmin) && remove('Remove this recording for everyone?', `/api/recordings?id=${r.id}`, () => setRecordings((prev) => prev.filter((x) => x.id !== r.id)))}
+                </div>
+                <audio controls preload="none" src={photoHref(r.src)} style={{ width: '100%' }} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {comments.length > 0 && (
+        <>
+          <h4 className="ct-sub">Comments ({comments.length})</h4>
+          <ul className="ct-cards ct-comments">
+            {comments.map((c) => (
+              <li key={c.id}>
+                <div className="ct-meta">
+                  <b>{c.by}</b> <span className="muted">{when(c.created)}</span>
+                  {(c.mine || isAdmin) && remove('Remove this comment?', `/api/comments?id=${c.id}`, () => setComments((prev) => prev.filter((x) => x.id !== c.id)))}
+                </div>
+                <p>{c.body}</p>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </section>
   );
 }

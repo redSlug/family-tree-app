@@ -2345,7 +2345,6 @@ html, body { overflow-x: hidden; }
   .tree-more.open { display: flex; }
 }
 /* Asking the family: one line inviting what relatives know. */
-.ct-ask { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font-size: 14px; }
 .lb-ask { margin: 10px 0 0; font-size: 13px; }
 /* The Tree chart while another tab is showing: out of sight and out of reach, but still full size.
    Opacity as well as visibility: React Flow marks each person box visible, which would show through. */
@@ -2406,3 +2405,35 @@ html, body { overflow-x: hidden; }
 img.pic-failed { min-width: 96px; min-height: 48px; cursor: pointer; background-repeat: no-repeat; background-position: center; background-size: min(120px, 90%) auto; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='64' viewBox='0 0 120 64'%3E%3Crect x='10' y='8' width='100' height='48' rx='24' fill='white'/%3E%3Ctext x='60' y='37' text-anchor='middle' font-family='sans-serif' font-size='13' font-weight='600' fill='%233d2f10'%3E%E2%86%BB Tap to retry%3C/text%3E%3C/svg%3E"); }
 img.pic-failed:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 img.pic-failed.quiet { min-width: 0; min-height: 0; background-image: none; }
+
+/* From the family: first thing under a person's name. One composer (write, photo or voice), then photos, voice memories and comments. */
+.panel .ct { margin: 14px 0 6px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
+.panel .ct h3.ct-title { margin: 0 0 8px; }
+.ct-sub { margin: 14px 0 6px; font-size: 13px; font-weight: 600; }
+.ct-new { margin: 0; gap: 8px; }
+.ct-new textarea { min-height: 52px; resize: vertical; }
+.ct-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ct-bar .btn { min-height: 40px; }
+.ct-bar .ct-add { margin: 0; gap: 6px; }
+.ct-bar .ct-post { margin-left: auto; justify-self: auto; }
+.ct-empty { margin: 10px 0 0; font-size: 14px; }
+.ct-strip { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 6px; margin: 0 -2px; }
+.ct-strip .ct-photo { flex: none; width: 150px; margin: 0; scroll-snap-align: start; display: grid; gap: 4px; align-content: start; justify-items: stretch; }
+.ct-pic { display: block; width: 100%; padding: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; cursor: zoom-in; background: var(--surface-2); }
+.ct-pic:hover { border-color: var(--accent); }
+.ct-pic img { display: block; width: 100%; height: 150px; object-fit: cover; }
+.ct-photo figcaption { display: grid; gap: 1px; font-size: 12.5px; line-height: 1.3; }
+.ct-photo figcaption .ct-remove { justify-self: start; padding: 0; }
+.ct-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ct-cards li { padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.ct-cards.ct-comments li { border-left: 3px solid var(--accent); }
+.ct-cards audio { margin-top: 6px; }
+.ct-rec-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #d33; animation: ct-pulse 1.2s ease-in-out infinite; }
+@keyframes ct-pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .ct-rec-dot { animation: none; } }
+@media (max-width: 700px) {
+  .ct-bar .btn { flex: 1; justify-content: center; min-height: 46px; font-size: 15px; }
+  .ct-bar .ct-post { flex: 1.2; }
+  .ct-strip .ct-photo { width: 42vw; max-width: 190px; }
+  .ct-pic img { height: 42vw; max-height: 190px; }
+}

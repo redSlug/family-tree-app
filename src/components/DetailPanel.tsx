@@ -151,6 +151,8 @@ export function DetailPanel({ person: p, index, onSelect, onFind, onJourney, onO
       )}
       {p.aka && p.aka.length > 0 && <p className="muted small">Also written: {p.aka.join(' · ')}</p>}
 
+      <Contribute key={p.id} personId={p.id} personName={p.name} onOpenSource={onOpenSource} />
+
       <Section title="Life">
         <Row label="Born" value={placeLine(p.birth)} note={p.birth?.note} />
         <div className="row">
@@ -262,7 +264,6 @@ export function DetailPanel({ person: p, index, onSelect, onFind, onJourney, onO
           ))}
         </div>
       </Section>
-      <Contribute key={p.id} personId={p.id} personName={p.name} onOpenSource={onOpenSource} />
     </aside>
   );
 }
