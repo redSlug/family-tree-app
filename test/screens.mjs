@@ -146,6 +146,7 @@ try {
     await page.route('**/api/me', (r) => r.fulfill({ json: { layer: 'all', contributions: 'on', can: { comment: true, photo: true } } }));
     await page.route('**/api/comments?*', (r) => r.fulfill({ json: { items: [{ id: 1, by: 'kin', mine: true, body: 'A sample memory.', created: '2026-01-01 00:00:00' }] } }));
     await page.route('**/api/photos?*', (r) => r.fulfill({ json: { items: [] } }));
+    await page.route('**/api/recordings?*', (r) => r.fulfill({ json: { items: [] } }));
     await page.reload();
     await page.waitForSelector('.topbar');
     await go('Map');
