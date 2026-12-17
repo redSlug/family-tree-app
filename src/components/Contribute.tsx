@@ -645,7 +645,7 @@ export function ContributeBanner({ me, name, onPhoto, onVoice, onComment }: { me
     <section className="ct-banner" aria-label={`Add to ${name}`}>
       <div className="ct-banner-text">
         <b>Have a photo, a voice or a story about {first}?</b>
-        <span>Add it here. Everyone in the family will see it.</span>
+        <span>Add it here.</span>
       </div>
       <div className="ct-banner-btns">
         {me.can.photo && <button onClick={onPhoto}>{'\u{1F4F7}'} Add a photo</button>}
