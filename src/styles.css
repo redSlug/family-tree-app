@@ -2030,6 +2030,10 @@ html, body { overflow-x: hidden; }
   .jr-history { order: 3; flex: 1 1 0; min-height: 0; height: auto; overflow: hidden; display: flex; flex-direction: column; padding: 10px 12px; }
   .jr-history .jr-card { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
   .jr-history .jr-card h4 { flex: none; margin: 0; }
+  /* "Nearby" (a picture, a title, a paragraph) sits above "In the world": it takes only the room it needs, up to half, and scrolls inside that, so it can never spill over the cards below it. */
+  .jr-history .jr-near { flex: 0 1 auto; max-height: 50%; overflow-y: auto; margin-bottom: 8px; }
+  .jr-history .jr-near-pic img { max-height: 150px; }
+  .jr-history .jr-card.world { flex: 1 1 0; min-height: 120px; }
   .jr-slot { display: block; min-height: 0; overflow-y: auto; }
   .jr-slot-head { flex: 22 1 0; }
   .jr-slot-year, .jr-slot-going { flex: 39 1 0; }
