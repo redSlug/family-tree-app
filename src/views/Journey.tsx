@@ -311,6 +311,14 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
           <button className="chip" onClick={onShowList}>← All stories</button>
           <KeyHint storageKey="jr-keys-seen" align="left" items={[['Back', '\u2190'], ['Next chapter', '\u2192']]} />
         </div>
+        <div className="jr-subrow">
+          <button className="chip" onClick={() => onLocate(life.person.id)} title="Open their page on the Tree, highlighted">{life.person.name.split(' ')[0]}{'\u2019'}s page {'\u203a'}</button>
+          {canAdd && (
+            <button className="btn primary jr-add-btn" onClick={() => setPage('add')}>
+              <span aria-hidden="true">+</span> Add
+            </button>
+          )}
+        </div>
       </div>
 
       {canAdd && (

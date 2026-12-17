@@ -1849,6 +1849,8 @@ html, body { overflow-x: hidden; }
 .jr-addbar { display: flex; align-items: center; gap: 8px; flex: none; padding: 8px 12px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
 .jr-addbar .muted { flex: 1; min-width: 0; font-size: 13px; }
 .jr-add-tiles { display: none; }
+.jr-subrow { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.jr-add-btn { margin-left: auto; display: none; }
 .jr-slot { display: contents; }
 
 /* Map: "Who was where" shows once. Beside the map (the panel on the right) on wide screens; on phones that panel is hidden and the same list is the second accordion
@@ -2003,6 +2005,7 @@ html, body { overflow-x: hidden; }
   .jr-pages button { flex: 1; display: flex; justify-content: center; align-items: center; gap: 6px; border: 0; background: none; color: var(--muted); padding: 8px 4px; border-radius: 8px; font-size: 14px; cursor: pointer; }
   .jr-pages button.on { background: var(--surface-2); color: var(--text); font-weight: 600; }
   .jr-addbar { display: none; }
+  .jr-add-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 16px; border-radius: 20px; font-weight: 700; }
   .jr-body[data-page='add'] .jr-scroll, .jr-body[data-page='add'] .jr-teaser, .jr-body[data-page='add'] .jr-history { display: none; }
   .jr-body[data-page='add'] .jr-cta-drawer { order: 3; flex: 1 1 0; min-height: 0; max-height: none; margin: 0; }
   .jr-body:not([data-page='add']) .jr-cta-drawer { display: none; }
