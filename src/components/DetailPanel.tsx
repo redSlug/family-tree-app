@@ -113,7 +113,7 @@ export function DetailPanel({ person: p, index, onSelect, onFind, onJourney, onO
 
       <div className="actions">
         {onJourney && (
-          <button className="btn" onClick={() => onJourney(p.id)}>
+          <button className="btn primary" onClick={() => onJourney(p.id)}>
             Follow their journey {'\u2192'}
           </button>
         )}
