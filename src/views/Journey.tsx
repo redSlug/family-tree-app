@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { activeEvents, headlineEntry, type HistoryEvent, type HistoryPicture } from '../history';
-import { Contribute, useJourneyContribute } from '../components/Contribute';
+import { AddMenu, Contribute, useJourneyContribute } from '../components/Contribute';
 import { EventLink } from '../components/EventLink';
 import { GuideSearch } from '../components/GuideSearch';
 import { KeyHint } from '../components/KeyHint';
@@ -97,18 +97,6 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
   }, [showList, sort]);
   const contrib = useJourneyContribute();
   const canAdd = !!(contrib.me?.can.photo || contrib.me?.can.comment);
-  const [addMenu, setAddMenu] = useState(false);
-  useEffect(() => {
-    if (!addMenu) return;
-    const close = (e: Event) => {
-      if (e.type === 'keydown' && (e as KeyboardEvent).key !== 'Escape') return;
-      if (e.type === 'click' && (e.target as Element).closest('.jr-addmenu')) return;
-      setAddMenu(false);
-    };
-    document.addEventListener('click', close);
-    document.addEventListener('keydown', close);
-    return () => { document.removeEventListener('click', close); document.removeEventListener('keydown', close); };
-  }, [addMenu]);
   useEffect(() => {
     contrib.close();
   }, [personId, contrib.close]);
@@ -318,22 +306,10 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
   const near = nearItem && nearSrc?.src ? { ...nearItem, pic: nearSrc } : undefined;
 
   // Wide screens: the three Add buttons sit on the year's row, right-aligned, so they stay in one place from chapter to chapter. (Phones use the Add tab.)
-  const choose = (open: () => void) => () => { setAddMenu(false); open(); };
   const addInline = (
     <div className="jr-addinline">
       <button className="btn" onClick={() => onOpenPage(life.person.id)} title="Open their page">{life.person.name.split(' ')[0]}{'\u2019'}s page {'\u203a'}</button>
-      {canAdd && (
-        <div className="jr-addmenu">
-          <button className="btn primary" aria-haspopup="menu" aria-expanded={addMenu} onClick={() => setAddMenu((v) => !v)}>+ Add {'\u25BE'}</button>
-          {addMenu && (
-            <div className="jr-addmenu-list" role="menu" aria-label={`Add to ${life.person.name}`}>
-              {contrib.me?.can.photo && <button role="menuitem" onClick={choose(contrib.openPhoto)}>{'\u{1F4F7}'} Add a photo</button>}
-              {contrib.me?.can.photo && <button role="menuitem" onClick={choose(contrib.openVoice)}>{'\u{1F399}\uFE0F'} Add a voice memory</button>}
-              {contrib.me?.can.comment && <button role="menuitem" onClick={choose(contrib.openComment)}>{'\u{1F4AC}'} Add a comment</button>}
-            </div>
-          )}
-        </div>
-      )}
+      <AddMenu me={contrib.me} name={life.person.name} onPhoto={contrib.openPhoto} onVoice={contrib.openVoice} onComment={contrib.openComment} />
     </div>
   );
 

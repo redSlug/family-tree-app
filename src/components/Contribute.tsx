@@ -164,6 +164,25 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
     window.setTimeout(() => startRef.current(), 180);
   }, [voiceSignal]);
 
+  // After something is added: find the new item, scroll to it and keep it outlined for a few seconds.
+  const [pending, setPending] = useState<{ kind: 'photo' | 'voice' | 'comment'; before: string[] } | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pending) return;
+    const list: Array<{ id: string | number; mine: boolean }> = pending.kind === 'photo' ? photos : pending.kind === 'voice' ? recordings : comments;
+    const fresh = list.find((x) => x.mine && !pending.before.includes(String(x.id)));
+    if (!fresh) return;
+    setFlash(`${pending.kind}:${fresh.id}`);
+    setPending(null);
+    setNotice('Added. Thank you!');
+  }, [pending, photos, recordings, comments]);
+  useEffect(() => {
+    if (!flash) return;
+    document.getElementById(`ct-${flash}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const t = window.setTimeout(() => { setFlash(null); setNotice(''); }, 6000);
+    return () => window.clearTimeout(t);
+  }, [flash]);
+
   // Stop the microphone if the person leaves while recording.
   useEffect(() => () => { if (recorder?.state === 'recording') recorder.stop(); }, [recorder]);
   useEffect(() => {
@@ -197,6 +216,7 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
   };
 
   const post = async () => {
+    const before = comments.map((c) => String(c.id));
     if (me.localPreview) {
       const body = text.trim();
       if (!body) return;
@@ -205,14 +225,18 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
         { id: Date.now(), by: 'you (preview)', mine: true, body, created: new Date().toISOString().slice(0, 19).replace('T', ' ') },
       ]);
       setText('');
-      setNotice('Local preview only — comments save permanently on the live site.');
+      setPending({ kind: 'comment', before });
       return;
     }
-    if (await send('POST', '/api/comments', JSON.stringify({ person: personId, body: text }), true)) setText('');
+    if (await send('POST', '/api/comments', JSON.stringify({ person: personId, body: text }), true)) {
+      setText('');
+      setPending({ kind: 'comment', before });
+    }
   };
 
   const upload = async () => {
     if (!draft) return;
+    const before = photos.map((x) => String(x.id));
     if (me.localPreview) {
       const url = draft.preview;
       setPhotos((prev) => [
@@ -233,7 +257,7 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
       ]);
       setDraft(null);
       setMeta({ title: '', date: '', place: '', description: '', living: false });
-      setNotice('Local preview only — uploaded photos save permanently on the live site.');
+      setPending({ kind: 'photo', before });
       return;
     }
     setBusy(true);
@@ -252,6 +276,7 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
         URL.revokeObjectURL(draft.preview);
         setDraft(null);
         setMeta({ title: '', date: '', place: '', description: '', living: false });
+        setPending({ kind: 'photo', before });
       }
     } catch (e) {
       setError((e as Error).message);
@@ -291,11 +316,12 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
   const saveClip = async () => {
     if (!clip) return;
     const title = clipMeta.title || 'Recording';
+    const before = recordings.map((x) => String(x.id));
     if (me.localPreview) {
       setRecordings((prev) => [...prev, { id: `local-${Date.now()}`, by: 'you (preview)', mine: true, title, description: null, living: false, seconds: clip.seconds, created: new Date().toISOString().slice(0, 19).replace('T', ' '), src: clip.url }]);
       setClip(null);
       setClipMeta({ title: '' });
-      setNotice('Local preview only — recordings save permanently on the live site.');
+      setPending({ kind: 'voice', before });
       return;
     }
     const f = new FormData();
@@ -307,6 +333,7 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
       URL.revokeObjectURL(clip.url);
       setClip(null);
       setClipMeta({ title: '' });
+      setPending({ kind: 'voice', before });
     }
   };
 
@@ -433,7 +460,8 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
           <h4 className="ct-sub">Photos ({photos.length})</h4>
           <div className="ct-strip">
             {photos.map((ph) => (
-              <figure key={ph.id} className="ct-photo">
+              <figure key={ph.id} id={`ct-photo:${ph.id}`} className={flash === `photo:${ph.id}` ? 'ct-photo ct-flash' : 'ct-photo'}>
+                {flash === `photo:${ph.id}` && <span className="ct-flash-badge">Yours, just now</span>}
                 <button
                   className="ct-pic"
                   title={ph.title}
@@ -459,7 +487,7 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
           <h4 className="ct-sub">Voice memories ({recordings.length})</h4>
           <ul className="ct-cards">
             {recordings.map((r) => (
-              <li key={r.id}>
+              <li key={r.id} id={`ct-voice:${r.id}`} className={flash === `voice:${r.id}` ? 'ct-flash' : undefined}>
                 <div className="ct-meta">
                   <b>{r.title}</b> <span className="muted">{r.by}, {when(r.created)}{r.seconds ? `, ${clock(r.seconds)}` : ''}</span>
                   {(r.mine || isAdmin) && remove('Remove this recording for everyone?', `/api/recordings?id=${r.id}`, () => setRecordings((prev) => prev.filter((x) => x.id !== r.id)))}
@@ -476,7 +504,7 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
           <h4 className="ct-sub">Comments ({comments.length})</h4>
           <ul className="ct-cards ct-comments">
             {comments.map((c) => (
-              <li key={c.id}>
+              <li key={c.id} id={`ct-comment:${c.id}`} className={flash === `comment:${c.id}` ? 'ct-flash' : undefined}>
                 <div className="ct-meta">
                   <b>{c.by}</b> <span className="muted">{when(c.created)}</span>
                   {(c.mine || isAdmin) && remove('Remove this comment?', `/api/comments?id=${c.id}`, () => setComments((prev) => prev.filter((x) => x.id !== c.id)))}
@@ -512,4 +540,34 @@ export function useJourneyContribute() {
   }, []);
   const close = useCallback(() => setOpen(false), []);
   return { me, open, photoSig, commentSig, voiceSig, openVoice, openPhoto, openComment, close };
+}
+
+/** One bright "+ Add" button that opens a short menu: photo, voice memory, comment. Used on the journey page and the person's page. */
+export function AddMenu({ me, name, onPhoto, onVoice, onComment }: { me: ContribMe | null; name: string; onPhoto: () => void; onVoice: () => void; onComment: () => void }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => {
+      if (e.type === 'keydown' && (e as KeyboardEvent).key !== 'Escape') return;
+      if (e.type === 'click' && (e.target as Element).closest('.jr-addmenu')) return;
+      setOpen(false);
+    };
+    document.addEventListener('click', close);
+    document.addEventListener('keydown', close);
+    return () => { document.removeEventListener('click', close); document.removeEventListener('keydown', close); };
+  }, [open]);
+  if (!me || (!me.can.photo && !me.can.comment)) return null;
+  const choose = (go: () => void) => () => { setOpen(false); go(); };
+  return (
+    <div className="jr-addmenu">
+      <button className="btn primary" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>+ Add {'\u25BE'}</button>
+      {open && (
+        <div className="jr-addmenu-list" role="menu" aria-label={`Add to ${name}`}>
+          {me.can.photo && <button role="menuitem" onClick={choose(onPhoto)}>{'\u{1F4F7}'} Add a photo</button>}
+          {me.can.photo && <button role="menuitem" onClick={choose(onVoice)}>{'\u{1F399}\uFE0F'} Add a voice memory</button>}
+          {me.can.comment && <button role="menuitem" onClick={choose(onComment)}>{'\u{1F4AC}'} Add a comment</button>}
+        </div>
+      )}
+    </div>
+  );
 }

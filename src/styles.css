@@ -108,8 +108,6 @@ textarea {
 }
 
 .topbar {
-  position: relative;
-  z-index: 70;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -1899,7 +1897,7 @@ html, body { overflow-x: hidden; }
   .topbar { position: relative; flex-wrap: nowrap; align-items: center; }
   .topbar h1 { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .burger { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); font-size: 20px; cursor: pointer; }
-  .topmenu { display: none; position: absolute; z-index: 60; top: calc(100% + 4px); right: 8px; width: min(260px, calc(100vw - 16px)); flex-direction: column; align-items: stretch; gap: 8px; padding: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35); }
+  .topmenu { display: none; position: absolute; z-index: 60; top: var(--topbar-row1, 56px); right: 8px; width: min(260px, calc(100vw - 16px)); flex-direction: column; align-items: stretch; gap: 8px; padding: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35); }
   .topmenu.open { display: flex; }
   .topmenu > .view-tabs { flex: none; flex-direction: column; overflow: visible; padding: 0; background: none; gap: 2px; }
   .topmenu > .view-tabs button { text-align: left; padding: 10px 12px; font-size: 15px; }
@@ -2012,7 +2010,7 @@ html, body { overflow-x: hidden; }
   .jr-pages button { min-width: 0; line-height: 1.15; text-align: center; font-size: 13px; }
   .jr-pages button span:not(.jr-pages-n) { overflow-wrap: anywhere; }
   .jr-pages button.add { white-space: nowrap; }
-  .jr-pages button.add { flex: 0 0 auto; padding: 8px 14px; border-color: var(--accent); background: var(--accent); color: var(--accent-fg); font-weight: 700; }
+  .jr-pages button.add { flex: 0 0 auto; padding: 8px 14px; border-color: var(--add-bg); background: var(--add-bg); color: var(--add-fg); font-weight: 700; }
   .jr-pages button.add.on { outline: 2px solid var(--accent); outline-offset: 2px; }
   .jr-pages .jr-pagelink { flex: 1; font-weight: 600; }
   .jr-body[data-page='add'] .ct-add { display: none; }
@@ -2260,7 +2258,7 @@ html, body { overflow-x: hidden; }
 .panel.full {
   position: fixed;
   inset: var(--topbar-h, 0px) 0 0 0;
-  z-index: 60;
+  z-index: 50; /* under the phone menu (60), which always opens on top */
   width: auto;
   margin: 0;
   border: 0;
@@ -2461,4 +2459,18 @@ img.pic-failed.quiet { min-width: 0; min-height: 0; background-image: none; }
   .ct-bar .ct-post { flex: 1.2; }
   .ct-strip .ct-photo { width: 42vw; max-width: 190px; }
   .ct-pic img { height: 42vw; max-height: 190px; }
+}
+
+/* A person's page: Photo and Voice are chosen from the Add menu, so the box keeps just the comment field. */
+.panel .ct-add { display: none; }
+/* Something you just added: outlined for a few seconds so you see where it landed. */
+.ct-flash { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 10px; position: relative; }
+.ct-flash-badge { position: absolute; z-index: 1; left: 6px; top: 6px; padding: 2px 8px; border-radius: 8px; background: var(--accent); color: var(--accent-fg); font-size: 12px; font-weight: 700; }
+/* Add is the brightest button on the page, in light and dark. */
+:root { --add-bg: #fcbf49; --add-fg: #003049; }
+.jr-addmenu .btn.primary { background: var(--add-bg); border-color: var(--add-bg); color: var(--add-fg); }
+.jr-addmenu .btn.primary:hover { filter: brightness(0.95); }
+@media (max-width: 700px) {
+  .panel .actions { flex-wrap: wrap; }
+  .panel .actions .btn { min-height: 48px; }
 }
