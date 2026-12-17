@@ -362,13 +362,13 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
         <div className="jr-pages" role="tablist" aria-label="Story or history">
           <button role="tab" aria-selected={page === 'story'} className={page === 'story' ? 'on' : ''} onClick={() => setPage('story')}>Story</button>
           <button role="tab" aria-selected={page === 'world'} className={page === 'world' ? 'on' : ''} onClick={() => setPage('world')}>
-            In the world{!isLast && worldCount > 0 ? <span className="jr-pages-n">{worldCount}</span> : null}
+            <span>In the<br />world</span>{!isLast && worldCount > 0 ? <span className="jr-pages-n">{worldCount}</span> : null}
           </button>
           {canAdd && (
             <button role="tab" aria-selected={page === 'add'} className={page === 'add' ? 'on add' : 'add'} onClick={() => setPage('add')}>+ Add</button>
           )}
           <button className="jr-pagelink" onClick={() => onLocate(life.person.id)} title="Open their page on the Tree">
-            {life.person.name.split(' ')[0]}{'\u2019'}s page {'\u203a'}
+            <span>{life.person.name.split(' ')[0]}{'\u2019'}s<br />page {'\u203a'}</span>
           </button>
         </div>
 

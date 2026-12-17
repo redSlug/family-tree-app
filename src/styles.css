@@ -2004,7 +2004,9 @@ html, body { overflow-x: hidden; }
   .jr-pages button.on { background: var(--surface-2); color: var(--text); font-weight: 600; }
   .jr-addinline { display: none; }
   .jr-subrow { display: none; }
-  .jr-pages button { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+  .jr-pages button { min-width: 0; line-height: 1.15; text-align: center; font-size: 13px; }
+  .jr-pages button span:not(.jr-pages-n) { overflow-wrap: anywhere; }
+  .jr-pages button.add { white-space: nowrap; }
   .jr-pages button.add { flex: 0 0 auto; padding: 8px 14px; background: var(--accent); color: var(--accent-fg); font-weight: 700; }
   .jr-pages button.add.on { outline: 2px solid var(--accent); outline-offset: 1px; }
   .jr-pages .jr-pagelink { flex: 0 1 auto; padding: 8px 8px; border-left: 1px solid var(--border); border-radius: 0; font-weight: 600; color: var(--text); }
