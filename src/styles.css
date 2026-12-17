@@ -2396,7 +2396,7 @@ html, body { overflow-x: hidden; }
 
 /* Home pictures: small, and never cropping anyone (each photo keeps its own shape). */
 .ab-strip { display: flex; justify-content: center; gap: 4px; margin: 0 auto 14px; }
-.ab-strip img { height: 92px; width: auto; max-width: 25%; object-fit: contain; border-radius: 6px; }
+.ab-strip img { height: 150px; width: auto; max-width: 25%; object-fit: contain; border-radius: 6px; }
 .ab-face { width: 54px; height: 54px; margin-bottom: 8px; border-radius: 50%; object-fit: cover; object-position: top; }
 .ab-card-pic { height: 56px; width: auto; max-width: 110px; object-fit: contain; border-radius: 8px; align-self: flex-start; }
 .ab-tours { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 10px; }
@@ -2408,7 +2408,7 @@ html, body { overflow-x: hidden; }
 .ab-tourcard span { color: var(--muted); font-size: 13px; line-height: 1.35; }
 .ab-tours-go { display: inline-block; margin-top: 12px; }
 @media (max-width: 640px) {
-  .ab-strip img { height: 60px; }
+  .ab-strip img { height: 90px; }
   .ab-face { width: 42px; height: 42px; }
   .ab-tours { grid-template-columns: 1fr 1fr; }
   .ab-tourcard img { height: 80px; }
