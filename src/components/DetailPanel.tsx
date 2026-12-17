@@ -18,7 +18,6 @@ interface Props {
   /** Open as a full page (a person's link was followed) */
   startFull?: boolean;
   /** This person's link, to copy and send to a relative */
-  link?: string;
 }
 
 
@@ -26,7 +25,7 @@ function placeLine(dp?: DatePlace): string {
   return [dp?.date, dp?.place].filter(Boolean).join(' · ');
 }
 
-export function DetailPanel({ person: p, index, onSelect, onFind, onJourney, onOpenSource, onClose, startFull = false, link: pageLink }: Props) {
+export function DetailPanel({ person: p, index, onSelect, onFind, onJourney, onOpenSource, onClose, startFull = false }: Props) {
   const panelRef = useRef<HTMLElement>(null);
   const [full, setFull] = useState(startFull); // the page filling the screen instead of the side panel
   useEffect(() => {
@@ -129,7 +128,6 @@ export function DetailPanel({ person: p, index, onSelect, onFind, onJourney, onO
             Find in tree
           </button>
         )}
-        {pageLink && <CopyLink link={pageLink} />}
       </div>
 
       <>
@@ -265,25 +263,6 @@ export function DetailPanel({ person: p, index, onSelect, onFind, onJourney, onO
         </div>
       </Section>
     </aside>
-  );
-}
-
-/** Copies a link that opens this person's page; only relatives who can see them can open it. */
-function CopyLink({ link }: { link: string }) {
-  const [done, setDone] = useState(false);
-  return (
-    <button
-      className="btn"
-      title="Copy a link to this page to send to a relative"
-      onClick={() => {
-        void navigator.clipboard?.writeText(link).then(() => {
-          setDone(true);
-          window.setTimeout(() => setDone(false), 2000);
-        });
-      }}
-    >
-      {done ? 'Link copied' : 'Copy link'}
-    </button>
   );
 }
 

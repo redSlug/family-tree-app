@@ -94,6 +94,7 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
     el.scrollTop = sort === 'chapters' && nextRow ? nextRow.offsetTop - items[0].offsetTop : 0;
   }, [showList, sort]);
   const contrib = useJourneyContribute();
+  const canAdd = !!(contrib.me?.can.photo || contrib.me?.can.comment);
   useEffect(() => {
     contrib.close();
   }, [personId, contrib.close]);
@@ -121,7 +122,7 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
     [...guides].sort((a, b) => b.events.length - a.events.length)[0];
 
   const [i, setI] = useState(0);
-  const [page, setPage] = useState<'story' | 'world'>('story'); // phones: two fixed pages, the story and In the world
+  const [page, setPage] = useState<'story' | 'world' | 'add'>('story'); // phones: three fixed pages, the story, In the world and Add
   useEffect(() => setI(0), [life?.person.id]);
   // People already followed in this visit, so the "rich story" suggestion does not bounce between two people.
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
@@ -312,6 +313,15 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
         </div>
       </div>
 
+      {canAdd && (
+        <div className="jr-addbar" role="toolbar" aria-label={`Add to ${life.person.name}`}>
+          <span className="muted">Adding to <b>{life.person.name}</b> · shows in the journey and on their page</span>
+          {contrib.me?.can.photo && <button className="btn" onClick={contrib.openPhoto}>{'\u{1F4F7}'} Add photo</button>}
+          {contrib.me?.can.photo && <button className="btn" onClick={contrib.openVoice}>{'\u{1F399}\uFE0F'} Add voice</button>}
+          {contrib.me?.can.comment && <button className="btn" onClick={contrib.openComment}>{'\u{1F4AC}'} Add comment</button>}
+        </div>
+      )}
+
       <div
         className="jr-body"
         data-page={page}
@@ -322,7 +332,7 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
           if (!a || window.innerWidth > 700) return;
           const dx = e.changedTouches[0].clientX - a.x;
           const dy = e.changedTouches[0].clientY - a.y;
-          if (Math.abs(dx) > 70 && Math.abs(dy) < 40) setPage(dx < 0 ? 'world' : 'story'); // swipe left for In the world, right for the story
+          if (Math.abs(dx) > 70 && Math.abs(dy) < 40 && page !== 'add') setPage(dx < 0 ? 'world' : 'story'); // swipe left for In the world, right for the story
         }}
       >
         <div className="jr-rail" role="tablist" aria-label="Chapters">
@@ -351,6 +361,9 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
           <button role="tab" aria-selected={page === 'world'} className={page === 'world' ? 'on' : ''} onClick={() => setPage('world')}>
             In the world{!isLast && worldCount > 0 ? <span className="jr-pages-n">{worldCount}</span> : null}
           </button>
+          {canAdd && (
+            <button role="tab" aria-selected={page === 'add'} className={page === 'add' ? 'on' : ''} onClick={() => setPage('add')}>+ Add</button>
+          )}
         </div>
 
         <div className="jr-chapter" aria-live="polite">
@@ -452,11 +465,16 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
               <span aria-hidden="true">{'\u203a'}</span>
             </button>
           )}
-          {contrib.open && (
+          {(contrib.open || page === 'add') && (
             <div className="jr-cta-drawer">
               <div className="jr-drawer-head">
                 <b>Photos, voice &amp; comments · {p.name}</b>
-                <button className="icon-btn" aria-label="Close photos, voice and comments" onClick={contrib.close}>×</button>
+                <button className="icon-btn jr-drawer-x" aria-label="Close photos, voice and comments" onClick={contrib.close}>×</button>
+              </div>
+              <div className="jr-add-tiles">
+                {contrib.me?.can.photo && <button className="btn" onClick={contrib.openPhoto}>{'\u{1F4F7}'}<span>Photo</span></button>}
+                {contrib.me?.can.photo && <button className="btn" onClick={contrib.openVoice}>{'\u{1F399}\uFE0F'}<span>Voice</span></button>}
+                {contrib.me?.can.comment && <button className="btn" onClick={contrib.openComment}>{'\u{1F4AC}'}<span>Comment</span></button>}
               </div>
               <Contribute
                 key={p.id}
@@ -476,21 +494,6 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
             <button className="btn primary" disabled={idx >= total - 1} onClick={() => setI(idx + 1)}>
               {idx >= total - 1 ? 'End' : <>Next chapter {'\u2192'}</>}
             </button>
-            {contrib.me?.can.photo && (
-              <button className="btn ct-action-photo" onClick={contrib.openPhoto}>
-                {'\u{1F4F7}'} Add photo
-              </button>
-            )}
-            {contrib.me?.can.photo && (
-              <button className="btn" onClick={contrib.openVoice}>
-                {'\u{1F399}\uFE0F'} Voice
-              </button>
-            )}
-            {contrib.me?.can.comment && (
-              <button className="btn" onClick={contrib.openComment}>
-                {'\u{1F4AC}'} Comment
-              </button>
-            )}
             {idx >= total - 1 && (
               <button className="btn" onClick={() => onLocate(life.person.id)} title="Show this person on the Tree page, highlighted and zoomed in">
                 Locate in tree

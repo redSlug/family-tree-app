@@ -610,7 +610,6 @@ function Tree({ data, showPeople, setShowPeople, settingsMenu }: {
             onOpenSource={setLightbox}
             onClose={() => setSelectedId(null)}
             startFull={selected.id === linked}
-            link={`${window.location.origin}${window.location.pathname}#person-${personCode(selected.id)}`}
           />
         )}
       </main>
