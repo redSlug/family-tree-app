@@ -308,7 +308,7 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
   // Wide screens: the three Add buttons sit on the year's row, right-aligned, so they stay in one place from chapter to chapter. (Phones use the Add tab.)
   const addInline = (
     <div className="jr-addinline">
-      <button className="btn primary" onClick={() => onOpenPage(life.person.id)} title="Open their page">{life.person.name.split(' ')[0]}{'\u2019'}s page {'\u203a'}</button>
+      <button className="btn primary nav-link" onClick={() => onOpenPage(life.person.id)} title="Open their page">{life.person.name.split(' ')[0]}{'\u2019'}s page {'\u203a'}</button>
     </div>
   );
 

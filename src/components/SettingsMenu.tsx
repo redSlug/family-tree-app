@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { MAX_SPEED, PALETTES, type Settings, type ShowPeople, type Theme } from '../settings';
 
@@ -21,6 +22,7 @@ const PEOPLE_MODES: Array<[ShowPeople, string]> = [
 export function SettingsMenu({ settings, set, sideLabels, dataBuild }: Props) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<CSSProperties>({});
   // Place the panel from the button's position, kept inside the visible window (and scrollable if the window is short), so it is never cropped.
   useLayoutEffect(() => {
@@ -43,7 +45,7 @@ export function SettingsMenu({ settings, set, sideLabels, dataBuild }: Props) {
   }, [open]);
   useEffect(() => {
     if (!open) return;
-    const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && !panel.current?.contains(e.target as Node) && setOpen(false);
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
     document.addEventListener('mousedown', away);
     document.addEventListener('keydown', esc);
@@ -70,9 +72,9 @@ export function SettingsMenu({ settings, set, sideLabels, dataBuild }: Props) {
         Settings
         {badges.length > 0 && <span className="st-badge">{badges.join(' · ')}</span>}
       </button>
-      {open && <div className="st-scrim" onClick={() => setOpen(false)} aria-hidden="true" />}
-      {open && (
-        <div className="st-panel" role="dialog" aria-label="View settings" style={place}>
+      {open && createPortal(<div className="st-scrim" onClick={() => setOpen(false)} aria-hidden="true" />, document.body)}
+      {open && createPortal(
+        <div className="st-panel" ref={panel} role="dialog" aria-label="View settings" style={place}>
           <fieldset>
             <legend>Show</legend>
             {canPickSide && (
@@ -155,7 +157,8 @@ export function SettingsMenu({ settings, set, sideLabels, dataBuild }: Props) {
           </fieldset>
           <p className="build-id" title="The app repo commit this page was built from">App build {__BUILD__}</p>
           <p className="build-id build-data" title="The data repo commit the family data came from">Data build {dataBuild ?? 'unknown'}</p>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
