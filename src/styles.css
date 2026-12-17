@@ -2130,6 +2130,9 @@ html, body { overflow-x: hidden; }
 .ct-draft input:not([type]), .ct-draft textarea, .ct-new textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
 .ct-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ct-check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+.ct-private { display: inline-flex; align-items: center; gap: 6px; }
+.ct-info { cursor: pointer; font-size: 14px; line-height: 1; padding: 2px; border-radius: 4px; }
+.ct-info:focus-visible { outline: 2px solid currentColor; }
 .ct-row { display: flex; gap: 8px; }
 .ct-comments { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .ct-comments li { padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--surface-2); border-radius: 0 8px 8px 0; }

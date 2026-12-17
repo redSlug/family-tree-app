@@ -1,0 +1,1 @@
+UPDATE recordings SET private = 1 WHERE living = 1

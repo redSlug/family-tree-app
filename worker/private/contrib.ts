@@ -2,7 +2,8 @@
  * Comments and photos added by approved relatives, attached to a person in the tree.
  *
  * Who sees what: exactly the people in the viewer's view (`view.members`): one family side sees only its own people, and nobody but
- * the admin ever sees anything about a living person. A photo marked "shows someone alive today" is for the admin only.
+ * the admin ever sees anything about a living person.
+ * Private items: whoever adds a comment, photo or recording may tick "Private" (and change it later). Only that person and the admin then see it. Only the author can edit an item.
  * Family sides never see each other's additions: every comment and photo is stamped with the layer of whoever added it (the preview layer when the admin posts while previewing).
  * A viewer sees additions stamped with their own layer, plus the admin's own; the admin sees all. Rows from before stamping existed are copied from the author's current layer, and stay admin-only if that is unknown.
  * Private: the admin can tick "keep private" for a person. Everything that person added, old and new, is then seen only by them and the admin.
@@ -61,24 +62,26 @@ export function audioType(b: Uint8Array): 'webm' | 'm4a' | 'ogg' | 'mp3' | 'wav'
 }
 const AUDIO_TYPES = { webm: 'audio/webm', m4a: 'audio/mp4', ogg: 'audio/ogg', mp3: 'audio/mpeg', wav: 'audio/wav' } as const;
 
-interface RecordingRow { audience: string | null; id: string; person_id: string; author: string; title: string; description: string | null; living: number; ext: string; bytes: number; seconds: number | null; created_at: string }
-const canSeeRecording = (r: RecordingRow, view: View, who: Identity) => view.members.has(r.person_id) && audienceOk(r.audience, who) && (r.living === 0 || who.layer === 'admin');
+interface RecordingRow { private: number; audience: string | null; id: string; person_id: string; author: string; title: string; description: string | null; living: number; ext: string; bytes: number; seconds: number | null; created_at: string }
+const canSeeRecording = (r: RecordingRow, view: View, who: Identity) => view.members.has(r.person_id) && audienceOk(r.audience, who) && privateOk(r.private, r.author, who);
 const recordingOut = (r: RecordingRow, who: Identity) => ({
   id: r.id, person: r.person_id, by: shownName(r.author), mine: r.author === who.email, title: r.title, description: r.description,
-  living: r.living === 1, seconds: r.seconds, created: r.created_at, src: `recordings/${r.id}.${r.ext}`,
+  private: r.private === 1, seconds: r.seconds, created: r.created_at, src: `recordings/${r.id}.${r.ext}`,
 });
 
 const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const sameOrigin = (request: Request, url: URL) => request.headers.get('origin') === url.origin;
 
 /** Whether an addition stamped with `audience` may be shown to this viewer. */
+/** A private item is for its author and the admin only. */
+const privateOk = (priv: number, author: string, who: Identity) => priv === 0 || author === who.email || who.layer === 'admin';
 const audienceOk = (audience: string | null, who: Identity) => who.layer === 'admin' || audience === who.layer || audience === 'admin';
 
-interface UploadRow { audience: string | null; id: string; person_id: string; author: string; title: string; date: string | null; place: string | null; description: string | null; living: number; ext: string; created_at: string }
-const canSeeUpload = (u: UploadRow, view: View, who: Identity) => view.members.has(u.person_id) && audienceOk(u.audience, who) && (u.living === 0 || who.layer === 'admin');
+interface UploadRow { private: number; audience: string | null; id: string; person_id: string; author: string; title: string; date: string | null; place: string | null; description: string | null; living: number; ext: string; created_at: string }
+const canSeeUpload = (u: UploadRow, view: View, who: Identity) => view.members.has(u.person_id) && audienceOk(u.audience, who) && privateOk(u.private, u.author, who);
 const uploadOut = (u: UploadRow, who: Identity) => ({
   id: u.id, person: u.person_id, by: shownName(u.author), mine: u.author === who.email, title: u.title, date: u.date, place: u.place, description: u.description,
-  living: u.living === 1, created: u.created_at, src: `photos/${u.id}.${u.ext}`, thumb: `photos/${u.id}.thumb.${u.ext}`,
+  private: u.private === 1, created: u.created_at, src: `photos/${u.id}.${u.ext}`, thumb: `photos/${u.id}.thumb.${u.ext}`,
 });
 
 /** Emails whose additions are private (ticked on the admin page). */
@@ -152,8 +155,8 @@ export async function handleContrib(request: Request, env: ContribEnv, who: Iden
     if (!view.members.has(person)) return json({ items: [] });
     const hidden = await privateAuthors(db);
     if (path === '/api/comments') {
-      const rows = await db.prepare('SELECT id, person_id, author, body, audience, created_at FROM comments WHERE person_id = ? AND removed = 0 ORDER BY id').bind(person).all<{ id: number; author: string; body: string; audience: string | null; created_at: string }>();
-      return json({ items: (rows.results ?? []).filter((c) => audienceOk(c.audience, who) && notHidden(c.author, hidden, who)).map((c) => ({ id: c.id, by: shownName(c.author), mine: c.author === who.email, body: c.body, created: c.created_at })) });
+      const rows = await db.prepare('SELECT id, person_id, author, body, audience, private, created_at FROM comments WHERE person_id = ? AND removed = 0 ORDER BY id').bind(person).all<{ id: number; author: string; body: string; audience: string | null; private: number; created_at: string }>();
+      return json({ items: (rows.results ?? []).filter((c) => audienceOk(c.audience, who) && privateOk(c.private, c.author, who) && notHidden(c.author, hidden, who)).map((c) => ({ id: c.id, by: shownName(c.author), mine: c.author === who.email, body: c.body, private: c.private === 1, created: c.created_at })) });
     }
     if (path === '/api/recordings') {
       const recs = await db.prepare('SELECT * FROM recordings WHERE person_id = ? AND removed = 0 ORDER BY created_at').bind(person).all<RecordingRow>();
@@ -170,10 +173,37 @@ export async function handleContrib(request: Request, env: ContribEnv, who: Iden
   if (request.method === 'DELETE') {
     const id = url.searchParams.get('id') ?? '';
     const table = path === '/api/comments' ? 'comments' : path === '/api/recordings' ? 'recordings' : 'uploads';
-    const row = await db.prepare(`SELECT author, audience FROM ${table} WHERE id = ? AND removed = 0`).bind(id).first<{ author: string; audience: string | null }>();
-    if (!row || !audienceOk(row.audience, who)) return notFound();
+    const row = await db.prepare(`SELECT author, audience, private FROM ${table} WHERE id = ? AND removed = 0`).bind(id).first<{ author: string; audience: string | null; private: number }>();
+    if (!row || !audienceOk(row.audience, who) || !privateOk(row.private, row.author, who)) return notFound();
     if (row.author !== who.email && who.layer !== 'admin') return json({ error: 'Only the person who added it, or the admin, can remove it.' }, 403);
     await db.prepare(`UPDATE ${table} SET removed = 1 WHERE id = ?`).bind(id).run();
+    return json({ ok: true });
+  }
+
+  // ---- editing: only the person who added it (not even the admin), and only what they can see ----
+  if (request.method === 'PATCH') {
+    const id = url.searchParams.get('id') ?? '';
+    if (!(request.headers.get('content-type') ?? '').startsWith('application/json')) return json({ error: 'Not allowed' }, 403);
+    const b = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!b) return json({ error: 'Not allowed' }, 400);
+    const table = path === '/api/comments' ? 'comments' : path === '/api/recordings' ? 'recordings' : 'uploads';
+    const row = await db.prepare(`SELECT author, audience, private FROM ${table} WHERE id = ? AND removed = 0`).bind(id).first<{ author: string; audience: string | null; private: number }>();
+    if (!row || !audienceOk(row.audience, who) || !privateOk(row.private, row.author, who)) return notFound();
+    if (row.author !== who.email) return json({ error: 'Only the person who added it can change it.' }, 403);
+    const priv = b.private === true ? 1 : 0;
+    if (table === 'comments') {
+      const text = clean(b.body, LIMITS.commentChars + 1);
+      if (!text) return json({ error: 'Write something first.' }, 400);
+      if (text.length > LIMITS.commentChars) return json({ error: `Keep it under ${LIMITS.commentChars} characters.` }, 400);
+      await db.prepare('UPDATE comments SET body = ?, private = ? WHERE id = ?').bind(text, priv, id).run();
+    } else if (table === 'recordings') {
+      await db.prepare('UPDATE recordings SET title = ?, private = ? WHERE id = ?').bind(clean(b.title, LIMITS.fieldChars) || 'Recording', priv, id).run();
+    } else {
+      await db
+        .prepare('UPDATE uploads SET title = ?, date = ?, place = ?, description = ?, private = ? WHERE id = ?')
+        .bind(clean(b.title, LIMITS.fieldChars) || 'Photo', clean(b.date, LIMITS.fieldChars) || null, clean(b.place, LIMITS.fieldChars) || null, clean(b.description, LIMITS.descriptionChars) || null, priv, id)
+        .run();
+    }
     return json({ ok: true });
   }
   if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
@@ -182,7 +212,7 @@ export async function handleContrib(request: Request, env: ContribEnv, who: Iden
   if (path === '/api/comments') {
     if (!can.comment) return json({ error: 'Comments are not turned on for you.' }, 403);
     if (!(request.headers.get('content-type') ?? '').startsWith('application/json')) return json({ error: 'Not allowed' }, 403);
-    const body = (await request.json().catch(() => null)) as { person?: string; body?: string } | null;
+    const body = (await request.json().catch(() => null)) as { person?: string; body?: string; private?: boolean } | null;
     const person = body?.person ?? '';
     const text = clean(body?.body, LIMITS.commentChars + 1);
     if (!view.members.has(person)) return notFound();
@@ -192,7 +222,7 @@ export async function handleContrib(request: Request, env: ContribEnv, who: Iden
       const n = await db.prepare("SELECT COUNT(*) AS n FROM comments WHERE author = ? AND created_at > datetime('now', '-1 day')").bind(who.email).first<{ n: number }>();
       if ((n?.n ?? 0) >= LIMITS.commentsPerDay) return json({ error: 'That is the most comments for one day. Try again tomorrow.' }, 429);
     }
-    await db.prepare('INSERT INTO comments (person_id, author, body, audience) VALUES (?, ?, ?, ?)').bind(person, who.email, text, who.layer).run();
+    await db.prepare('INSERT INTO comments (person_id, author, body, audience, private) VALUES (?, ?, ?, ?, ?)').bind(person, who.email, text, who.layer, body?.private === true ? 1 : 0).run();
     return json({ ok: true });
   }
 
@@ -217,8 +247,8 @@ export async function handleContrib(request: Request, env: ContribEnv, who: Iden
     const seconds = Math.round(Number(form.get('seconds')));
     await env.DATA.put(`uploads/${id}.${ext}`, bytes, { httpMetadata: { contentType: AUDIO_TYPES[ext] } });
     await db
-      .prepare('INSERT INTO recordings (id, person_id, author, title, description, living, ext, bytes, seconds, audience) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, person, who.email, clean(form.get('title'), LIMITS.fieldChars) || 'Recording', null, 0, ext, bytes.length, seconds > 0 && seconds <= LIMITS.audioSeconds * 2 ? seconds : null, who.layer)
+      .prepare('INSERT INTO recordings (id, person_id, author, title, description, living, ext, bytes, seconds, audience, private) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, person, who.email, clean(form.get('title'), LIMITS.fieldChars) || 'Recording', null, 0, ext, bytes.length, seconds > 0 && seconds <= LIMITS.audioSeconds * 2 ? seconds : null, who.layer, form.get('private') === '1' ? 1 : 0)
       .run();
     return json({ ok: true, id });
   }
@@ -245,8 +275,8 @@ export async function handleContrib(request: Request, env: ContribEnv, who: Iden
   await env.DATA.put(`uploads/${id}.${ext}`, bytes, { httpMetadata: { contentType: TYPES[ext] } });
   await env.DATA.put(`uploads/${id}.thumb.${ext}`, small, { httpMetadata: { contentType: TYPES[ext] } });
   await db
-    .prepare('INSERT INTO uploads (id, person_id, author, title, date, place, description, living, ext, bytes, audience) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, person, who.email, clean(form.get('title'), LIMITS.fieldChars) || 'Photo', clean(form.get('date'), LIMITS.fieldChars) || null, clean(form.get('place'), LIMITS.fieldChars) || null, clean(form.get('description'), LIMITS.descriptionChars) || null, form.get('living') === '1' ? 1 : 0, ext, bytes.length, who.layer)
+    .prepare('INSERT INTO uploads (id, person_id, author, title, date, place, description, living, ext, bytes, audience, private) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(id, person, who.email, clean(form.get('title'), LIMITS.fieldChars) || 'Photo', clean(form.get('date'), LIMITS.fieldChars) || null, clean(form.get('place'), LIMITS.fieldChars) || null, clean(form.get('description'), LIMITS.descriptionChars) || null, 0, ext, bytes.length, who.layer, form.get('private') === '1' ? 1 : 0)
     .run();
   return json({ ok: true, id });
 }

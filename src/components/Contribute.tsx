@@ -39,10 +39,10 @@ export function useContribMe(): ContribMe | null {
   return me;
 }
 
-interface Comment { id: number; by: string; mine: boolean; body: string; created: string }
-interface Photo { id: string; by: string; mine: boolean; title: string; date: string | null; place: string | null; description: string | null; living: boolean; created: string; src: string; thumb: string }
+interface Comment { id: number; by: string; mine: boolean; body: string; private: boolean; created: string }
+interface Photo { id: string; by: string; mine: boolean; title: string; date: string | null; place: string | null; description: string | null; private: boolean; created: string; src: string; thumb: string }
 
-interface Recording { id: string; by: string; mine: boolean; title: string; description: string | null; living: boolean; seconds: number | null; created: string; src: string }
+interface Recording { id: string; by: string; mine: boolean; title: string; description: string | null; private: boolean; seconds: number | null; created: string; src: string }
 const MAX_SECONDS = 600;
 const clock = (n: number) => `${Math.floor(n / 60)}:${String(Math.round(n % 60)).padStart(2, '0')}`;
 /** The sound format this browser can record: WebM on Chrome and Android, MP4 on Safari and iPhone. Empty when it cannot record at all. */
@@ -97,16 +97,19 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
   const [comments, setComments] = useState<Comment[]>([]);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [text, setText] = useState('');
+  const [textPrivate, setTextPrivate] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [edit, setEdit] = useState({ body: '', title: '', date: '', place: '', description: '', private: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [draft, setDraft] = useState<{ file: File; preview: string } | null>(null);
-  const [meta, setMeta] = useState({ title: '', date: '', place: '', description: '', living: false });
+  const [meta, setMeta] = useState({ title: '', date: '', place: '', description: '', private: false });
   const [recordings, setRecordings] = useState<Recording[]>([]);
   const [recorder, setRecorder] = useState<MediaRecorder | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [clip, setClip] = useState<{ blob: Blob; url: string; seconds: number } | null>(null);
-  const [clipMeta, setClipMeta] = useState({ title: '' });
+  const [clipMeta, setClipMeta] = useState({ title: '', private: false });
   const soundFileRef = useRef<HTMLInputElement>(null);
 
   const sectionRef = useRef<HTMLElement>(null);
@@ -222,14 +225,16 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
       if (!body) return;
       setComments((prev) => [
         ...prev,
-        { id: Date.now(), by: 'you (preview)', mine: true, body, created: new Date().toISOString().slice(0, 19).replace('T', ' ') },
+        { id: Date.now(), by: 'you (preview)', mine: true, body, private: textPrivate, created: new Date().toISOString().slice(0, 19).replace('T', ' ') },
       ]);
       setText('');
+      setTextPrivate(false);
       setPending({ kind: 'comment', before });
       return;
     }
-    if (await send('POST', '/api/comments', JSON.stringify({ person: personId, body: text }), true)) {
+    if (await send('POST', '/api/comments', JSON.stringify({ person: personId, body: text, private: textPrivate }), true)) {
       setText('');
+      setTextPrivate(false);
       setPending({ kind: 'comment', before });
     }
   };
@@ -249,14 +254,14 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
           date: meta.date || null,
           place: meta.place || null,
           description: meta.description || null,
-          living: meta.living,
+          private: meta.private,
           created: new Date().toISOString().slice(0, 19).replace('T', ' '),
           src: url,
           thumb: url,
         },
       ]);
       setDraft(null);
-      setMeta({ title: '', date: '', place: '', description: '', living: false });
+      setMeta({ title: '', date: '', place: '', description: '', private: false });
       setPending({ kind: 'photo', before });
       return;
     }
@@ -269,13 +274,13 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
       f.set('date', meta.date);
       f.set('place', meta.place);
       f.set('description', meta.description);
-      if (meta.living) f.set('living', '1');
+      if (meta.private) f.set('private', '1');
       f.set('file', new File([big], 'photo.jpg', { type: 'image/jpeg' }));
       f.set('thumb', new File([small], 'photo.thumb.jpg', { type: 'image/jpeg' }));
       if (await send('POST', '/api/photos', f)) {
         URL.revokeObjectURL(draft.preview);
         setDraft(null);
-        setMeta({ title: '', date: '', place: '', description: '', living: false });
+        setMeta({ title: '', date: '', place: '', description: '', private: false });
         setPending({ kind: 'photo', before });
       }
     } catch (e) {
@@ -318,21 +323,22 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
     const title = clipMeta.title || 'Recording';
     const before = recordings.map((x) => String(x.id));
     if (me.localPreview) {
-      setRecordings((prev) => [...prev, { id: `local-${Date.now()}`, by: 'you (preview)', mine: true, title, description: null, living: false, seconds: clip.seconds, created: new Date().toISOString().slice(0, 19).replace('T', ' '), src: clip.url }]);
+      setRecordings((prev) => [...prev, { id: `local-${Date.now()}`, by: 'you (preview)', mine: true, title, description: null, private: clipMeta.private, seconds: clip.seconds, created: new Date().toISOString().slice(0, 19).replace('T', ' '), src: clip.url }]);
       setClip(null);
-      setClipMeta({ title: '' });
+      setClipMeta({ title: '', private: false });
       setPending({ kind: 'voice', before });
       return;
     }
     const f = new FormData();
     f.set('person', personId);
     f.set('title', title);
+    if (clipMeta.private) f.set('private', '1');
     f.set('seconds', String(clip.seconds));
     f.set('file', new File([clip.blob], 'recording', { type: clip.blob.type }));
     if (await send('POST', '/api/recordings', f)) {
       URL.revokeObjectURL(clip.url);
       setClip(null);
-      setClipMeta({ title: '' });
+      setClipMeta({ title: '', private: false });
       setPending({ kind: 'voice', before });
     }
   };
@@ -353,6 +359,47 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
       Remove
     </button>
   );
+
+  const privateBox = (checked: boolean, onChange: (v: boolean) => void) => (
+    <span className="ct-private">
+      <label className="ct-check">
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /> Private
+      </label>
+      <span
+        className="ct-info"
+        role="img"
+        tabIndex={0}
+        aria-label="Private means only you and the admin can see this."
+        title="Private means only you and the admin can see this."
+        onClick={() => setNotice('Private means only you and the admin can see this.')}
+      >
+        {'\u{1F441}\uFE0F'}
+      </span>
+    </span>
+  );
+  const startEdit = (key: string, v: Partial<typeof edit>) => {
+    setEdit({ body: '', title: '', date: '', place: '', description: '', private: false, ...v });
+    setEditing(key);
+  };
+  const saveEdit = async (path: string, id: string | number, change: (prev: any) => any, list: 'c' | 'p' | 'r') => {
+    if (me.localPreview) {
+      const up = <T extends { id: string | number }>(prev: T[]) => prev.map((x) => (x.id === id ? { ...x, ...change(x) } : x));
+      if (list === 'c') setComments(up);
+      else if (list === 'p') setPhotos(up);
+      else setRecordings(up);
+      setEditing(null);
+      return;
+    }
+    const body = list === 'c' ? { body: edit.body, private: edit.private } : list === 'p' ? { title: edit.title, date: edit.date, place: edit.place, description: edit.description, private: edit.private } : { title: edit.title, private: edit.private };
+    if (await send('PATCH', `${path}?id=${id}`, JSON.stringify(body), true)) setEditing(null);
+  };
+  const editButtons = (save: () => void) => (
+    <div className="ct-row">
+      <button className="btn primary" disabled={busy} onClick={save}>Save</button>
+      <button className="btn" disabled={busy} onClick={() => setEditing(null)}>Cancel</button>
+    </div>
+  );
+  const lock = (priv: boolean) => (priv ? <span className="muted" title="Only you and the admin can see this"> {'\u{1F512}'} Private</span> : null);
 
   return (
     <section className="section ct" ref={sectionRef}>
@@ -407,6 +454,7 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
                 />
               </>
             )}
+            {me.can.comment && privateBox(textPrivate, setTextPrivate)}
             {me.can.comment && (
               <button className="btn primary ct-post" disabled={busy || !text.trim()} onClick={() => void post()}>
                 Post
@@ -425,9 +473,7 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
             <input placeholder="Where" value={meta.place} onChange={(e) => setMeta({ ...meta, place: e.target.value })} />
           </div>
           <textarea placeholder="Anything else you know about it (optional)" rows={2} value={meta.description} onChange={(e) => setMeta({ ...meta, description: e.target.value })} />
-          <label className="ct-check">
-            <input type="checkbox" checked={meta.living} onChange={(e) => setMeta({ ...meta, living: e.target.checked })} /> Shows someone alive today (only the admin will see it)
-          </label>
+          {privateBox(meta.private, (v) => setMeta({ ...meta, private: v }))}
           <div className="ct-row">
             <button className="btn primary" disabled={busy} onClick={() => void upload()}>{busy ? 'Adding…' : 'Add photo'}</button>
             <button className="btn" disabled={busy} onClick={() => { URL.revokeObjectURL(draft.preview); setDraft(null); }}>Cancel</button>
@@ -444,6 +490,7 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
         <div className="ct-draft">
           <audio controls src={clip.url} style={{ width: '100%' }} />
           <input placeholder={`Who is speaking, or what is it? e.g. ${first} tells the farm story`} value={clipMeta.title} onChange={(e) => setClipMeta({ ...clipMeta, title: e.target.value })} />
+          {privateBox(clipMeta.private, (v) => setClipMeta({ ...clipMeta, private: v }))}
           <div className="ct-row">
             <button className="btn primary" disabled={busy} onClick={() => void saveClip()}>{busy ? 'Adding…' : 'Add recording'}</button>
             <button className="btn" disabled={busy} onClick={() => { URL.revokeObjectURL(clip.url); setClip(null); }}>Discard</button>
@@ -478,10 +525,24 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
                   <Pic path={photoHref(ph.thumb)} alt={ph.title} loading="lazy" />
                 </button>
                 <figcaption>
-                  <b>{ph.title}{ph.living ? ' (admin only)' : ''}</b>
+                  <b>{ph.title}</b>
                   <span className="muted">{ph.by}</span>
+                  {lock(ph.private)}
+                  {ph.mine && <button className="link" disabled={busy} onClick={() => startEdit(`photo:${ph.id}`, { title: ph.title, date: ph.date ?? '', place: ph.place ?? '', description: ph.description ?? '', private: ph.private })}>Edit</button>}
                   {(ph.mine || isAdmin) && remove('Remove this photo for everyone?', `/api/photos?id=${ph.id}`, () => setPhotos((prev) => prev.filter((x) => x.id !== ph.id)))}
                 </figcaption>
+                {editing === `photo:${ph.id}` && (
+                  <div className="ct-draft">
+                    <input aria-label="Title" value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} />
+                    <div className="ct-two">
+                      <input placeholder="When" value={edit.date} onChange={(e) => setEdit({ ...edit, date: e.target.value })} />
+                      <input placeholder="Where" value={edit.place} onChange={(e) => setEdit({ ...edit, place: e.target.value })} />
+                    </div>
+                    <textarea rows={2} placeholder="Anything else you know about it" value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} />
+                    {privateBox(edit.private, (v) => setEdit({ ...edit, private: v }))}
+                    {editButtons(() => void saveEdit('/api/photos', ph.id, () => ({ title: edit.title || 'Photo', date: edit.date || null, place: edit.place || null, description: edit.description || null, private: edit.private }), 'p'))}
+                  </div>
+                )}
               </figure>
             ))}
           </div>
@@ -505,8 +566,17 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
               <li key={r.id} id={`ct-voice:${r.id}`} className={flash === `voice:${r.id}` ? 'ct-flash' : undefined}>
                 <div className="ct-meta">
                   <b>{r.title}</b> <span className="muted">{r.by}, {when(r.created)}{r.seconds ? `, ${clock(r.seconds)}` : ''}</span>
+                  {lock(r.private)}
+                  {r.mine && <button className="link" disabled={busy} onClick={() => startEdit(`voice:${r.id}`, { title: r.title, private: r.private })}>Edit</button>}
                   {(r.mine || isAdmin) && remove('Remove this recording for everyone?', `/api/recordings?id=${r.id}`, () => setRecordings((prev) => prev.filter((x) => x.id !== r.id)))}
                 </div>
+                {editing === `voice:${r.id}` && (
+                  <div className="ct-draft">
+                    <input aria-label="Title" value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} />
+                    {privateBox(edit.private, (v) => setEdit({ ...edit, private: v }))}
+                    {editButtons(() => void saveEdit('/api/recordings', r.id, () => ({ title: edit.title || 'Recording', private: edit.private }), 'r'))}
+                  </div>
+                )}
                 <audio controls preload="none" src={photoHref(r.src)} style={{ width: '100%' }} />
               </li>
             ))}
@@ -522,9 +592,19 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
               <li key={c.id} id={`ct-comment:${c.id}`} className={flash === `comment:${c.id}` ? 'ct-flash' : undefined}>
                 <div className="ct-meta">
                   <b>{c.by}</b> <span className="muted">{when(c.created)}</span>
+                  {lock(c.private)}
+                  {c.mine && <button className="link" disabled={busy} onClick={() => startEdit(`comment:${c.id}`, { body: c.body, private: c.private })}>Edit</button>}
                   {(c.mine || isAdmin) && remove('Remove this comment?', `/api/comments?id=${c.id}`, () => setComments((prev) => prev.filter((x) => x.id !== c.id)))}
                 </div>
-                <p>{c.body}</p>
+                {editing === `comment:${c.id}` ? (
+                  <div className="ct-draft">
+                    <textarea aria-label="Comment" rows={3} maxLength={2000} value={edit.body} onChange={(e) => setEdit({ ...edit, body: e.target.value })} />
+                    {privateBox(edit.private, (v) => setEdit({ ...edit, private: v }))}
+                    {editButtons(() => void saveEdit('/api/comments', c.id, () => ({ body: edit.body.trim(), private: edit.private }), 'c'))}
+                  </div>
+                ) : (
+                  <p>{c.body}</p>
+                )}
               </li>
             ))}
           </ul>

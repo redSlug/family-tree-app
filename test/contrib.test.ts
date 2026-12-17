@@ -16,22 +16,25 @@ function fakeDb(seed: { users?: Array<{ email: string; can_contribute: number }>
     if (sql.startsWith('SELECT COUNT(*) AS n FROM comments')) return { n: seed.commentsToday ?? comments.filter((c) => c.author === a[0]).length };
     if (sql.startsWith('SELECT COUNT(*) AS n FROM uploads')) return { n: uploads.filter((u) => u.author === a[0]).length };
     if (sql.startsWith('SELECT email FROM users WHERE private_additions')) return privateEmails.map((email) => ({ email }));
-    if (sql.startsWith('INSERT INTO comments')) return comments.push({ id: nextId++, person_id: a[0], author: a[1], body: a[2], audience: a[3], created_at: '2026-01-01 00:00:00', removed: 0 });
-    if (sql.startsWith('SELECT id, person_id, author, body, audience, created_at FROM comments WHERE person_id')) return comments.filter((c) => c.person_id === a[0] && !c.removed);
-    if (sql.startsWith('SELECT author, audience FROM comments')) return comments.find((c) => String(c.id) === String(a[0]) && !c.removed) ?? null;
+    if (sql.startsWith('INSERT INTO comments')) return comments.push({ id: nextId++, person_id: a[0], author: a[1], body: a[2], audience: a[3], private: a[4], created_at: '2026-01-01 00:00:00', removed: 0 });
+    if (sql.startsWith('SELECT id, person_id, author, body, audience, private, created_at FROM comments WHERE person_id')) return comments.filter((c) => c.person_id === a[0] && !c.removed);
+    if (sql.startsWith('SELECT author, audience, private FROM comments')) return comments.find((c) => String(c.id) === String(a[0]) && !c.removed) ?? null;
+    if (sql.startsWith('UPDATE comments SET body')) return comments.filter((c) => String(c.id) === String(a[2])).forEach((c) => ((c.body = a[0]), (c.private = a[1])));
+    if (sql.startsWith('UPDATE uploads SET title')) return uploads.filter((u) => u.id === a[5]).forEach((u) => ((u.title = a[0]), (u.description = a[3]), (u.private = a[4])));
+    if (sql.startsWith('UPDATE recordings SET title')) return recordings.filter((u) => u.id === a[2]).forEach((u) => ((u.title = a[0]), (u.private = a[1])));
     if (sql.startsWith('UPDATE comments SET removed')) return comments.filter((c) => String(c.id) === String(a[0])).forEach((c) => (c.removed = 1));
-    if (sql.startsWith('SELECT author, audience FROM uploads')) return uploads.find((u) => u.id === a[0] && !u.removed) ?? null;
+    if (sql.startsWith('SELECT author, audience, private FROM uploads')) return uploads.find((u) => u.id === a[0] && !u.removed) ?? null;
     if (sql.startsWith('UPDATE uploads SET removed')) return uploads.filter((u) => u.id === a[0]).forEach((u) => (u.removed = 1));
     if (sql.startsWith('SELECT * FROM uploads WHERE id')) return uploads.find((u) => u.id === a[0] && !u.removed) ?? null;
     if (sql.startsWith('SELECT * FROM uploads WHERE removed')) return uploads.filter((u) => !u.removed);
     if (sql.startsWith('SELECT * FROM uploads WHERE person_id')) return uploads.filter((u) => u.person_id === a[0] && !u.removed);
-    if (sql.startsWith('INSERT INTO uploads')) return uploads.push({ id: a[0], person_id: a[1], author: a[2], title: a[3], date: a[4], place: a[5], description: a[6], living: a[7], ext: a[8], bytes: a[9], audience: a[10], created_at: '2026-01-01 00:00:00', removed: 0 });
+    if (sql.startsWith('INSERT INTO uploads')) return uploads.push({ id: a[0], person_id: a[1], author: a[2], title: a[3], date: a[4], place: a[5], description: a[6], living: a[7], ext: a[8], bytes: a[9], audience: a[10], private: a[11], created_at: '2026-01-01 00:00:00', removed: 0 });
     if (sql.startsWith('SELECT COUNT(*) AS n FROM recordings')) return { n: recordings.filter((u) => u.author === a[0]).length };
     if (sql.startsWith('SELECT * FROM recordings WHERE id')) return recordings.find((u) => u.id === a[0] && !u.removed) ?? null;
     if (sql.startsWith('SELECT * FROM recordings WHERE person_id')) return recordings.filter((u) => u.person_id === a[0] && !u.removed);
-    if (sql.startsWith('SELECT author, audience FROM recordings')) return recordings.find((u) => u.id === a[0] && !u.removed) ?? null;
+    if (sql.startsWith('SELECT author, audience, private FROM recordings')) return recordings.find((u) => u.id === a[0] && !u.removed) ?? null;
     if (sql.startsWith('UPDATE recordings SET removed')) return recordings.filter((u) => u.id === a[0]).forEach((u) => (u.removed = 1));
-    if (sql.startsWith('INSERT INTO recordings')) return recordings.push({ id: a[0], person_id: a[1], author: a[2], title: a[3], description: a[4], living: a[5], ext: a[6], bytes: a[7], seconds: a[8], audience: a[9], created_at: '2026-01-01 00:00:00', removed: 0 });
+    if (sql.startsWith('INSERT INTO recordings')) return recordings.push({ id: a[0], person_id: a[1], author: a[2], title: a[3], description: a[4], living: a[5], ext: a[6], bytes: a[7], seconds: a[8], audience: a[9], private: a[10], created_at: '2026-01-01 00:00:00', removed: 0 });
     throw new Error(`unexpected SQL: ${sql}`);
   };
   const stmt = (sql: string, a: unknown[] = []) => ({
@@ -90,13 +93,14 @@ test('a family side never sees, or adds to, people outside its view (the other s
   assert.equal((await handleContrib(photoForm('cara-sample'), env('on', db), kin, sideView))!.status, 404);
 });
 
-test('a photo marked "shows someone alive today" is for the admin only, in the list and as a file', async () => {
+test('a private photo is for its author and the admin only, in the list and as a file', async () => {
   const { db, uploads } = fakeDb({ users: [{ email: kin.email, can_contribute: 1 }] });
   const { bucket } = fakeBucket();
-  assert.equal((await handleContrib(photoForm('ann-example', { living: '1' }), env('on', db, bucket), kin, sideView))!.status, 200);
+  assert.equal((await handleContrib(photoForm('ann-example', { private: '1' }), env('on', db, bucket), kin, sideView))!.status, 200);
   const id = uploads[0].id;
-  assert.deepEqual((await (await handleContrib(get('/api/photos?person=ann-example'), env('on', db, bucket), kin, sideView))!.json()).items, []);
-  assert.equal((await handleContrib(get(`/photos/${id}.jpg`), env('on', db, bucket), kin, sideView))!.status, 404);
+  assert.equal((await (await handleContrib(get('/api/photos?person=ann-example'), env('on', db, bucket), kin, sideView))!.json()).items.length, 1);
+  assert.deepEqual((await (await handleContrib(get('/api/photos?person=ann-example'), env('on', db, bucket), other, sideView))!.json()).items, []);
+  assert.equal((await handleContrib(get(`/photos/${id}.jpg`), env('on', db, bucket), other, sideView))!.status, 404);
   assert.equal((await (await handleContrib(get('/api/photos?person=ann-example'), env('on', db, bucket), admin, adminView))!.json()).items.length, 1);
   assert.equal((await handleContrib(get(`/photos/${id}.jpg`), env('on', db, bucket), admin, adminView))!.status, 200);
 });
@@ -200,8 +204,8 @@ test('an added photo stands in as a portrait only where there is none, and only 
   const portraits = async (who: typeof kin) => (await withAddedPortraits(e, who, view)).people.map((p) => p.portraitSrc);
   assert.deepEqual(await portraits(kin), [`photos/${uploads[0].id}.thumb.jpg`, 'media/portrait-bob-example.webp']);
   assert.deepEqual(await portraits({ email: 'b@example.test', layer: 'side-b' }), [undefined, 'media/portrait-bob-example.webp']);
-  uploads[0].living = 1;
-  assert.deepEqual(await portraits(kin), [undefined, 'media/portrait-bob-example.webp']);
+  uploads[0].private = 1;
+  assert.deepEqual(await portraits(other), [undefined, 'media/portrait-bob-example.webp']);
   assert.equal((view.tree.people[0] as { portraitSrc?: string }).portraitSrc, undefined);
 });
 
@@ -239,4 +243,28 @@ test('recordings follow the photo rules: same permission, same visibility, same 
   assert.equal((await handleContrib(new Request(ORIGIN + `/api/recordings?id=${id}`, { method: 'DELETE', headers: { origin: ORIGIN } }), env('on', db, bucket), other, sideView))!.status, 403);
   assert.equal((await handleContrib(new Request(ORIGIN + `/api/recordings?id=${id}`, { method: 'DELETE', headers: { origin: ORIGIN } }), env('on', db, bucket), kin, sideView))!.status, 200);
   assert.equal((await items(kin)).length, 0);
+});
+
+test('private comments and recordings are for their author and the admin; only the author can edit', async () => {
+  const { db, comments, recordings } = fakeDb({ users: [{ email: kin.email, can_contribute: 1 }] });
+  const { bucket } = fakeBucket();
+  const e = env('on', db, bucket);
+  await handleContrib(postJson('/api/comments', { person: 'ann-example', body: 'Secret', private: true }), e, kin, sideView);
+  await handleContrib(soundForm('ann-example', WEBM), e, kin, sideView);
+  const items = async (path: string, who: typeof kin, view: View) => (await (await handleContrib(get(`${path}?person=ann-example`), e, who, view))!.json()).items;
+  assert.equal((await items('/api/comments', kin, sideView))[0].private, true);
+  assert.deepEqual(await items('/api/comments', other, sideView), []);
+  assert.equal((await items('/api/comments', admin, adminView)).length, 1);
+  const patch = (path: string, body: unknown, who: typeof kin, view: View) =>
+    handleContrib(new Request(ORIGIN + path, { method: 'PATCH', headers: { origin: ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify(body) }), e, who, view)!;
+  // others, and the admin, cannot edit it; the author can, and can make it public again
+  assert.equal((await patch(`/api/comments?id=${comments[0].id}`, { body: 'Changed' }, admin, adminView))!.status, 403);
+  assert.equal((await patch(`/api/comments?id=${comments[0].id}`, { body: 'Changed' }, other, sideView))!.status, 404);
+  assert.equal((await patch(`/api/comments?id=${comments[0].id}`, { body: 'Changed', private: false }, kin, sideView))!.status, 200);
+  assert.equal((await items('/api/comments', other, sideView))[0].body, 'Changed');
+  // a recording made private later disappears for others, file included
+  assert.equal((await patch(`/api/recordings?id=${recordings[0].id}`, { title: 'New title', private: true }, kin, sideView))!.status, 200);
+  assert.deepEqual(await items('/api/recordings', other, sideView), []);
+  assert.equal((await handleContrib(get(`/recordings/${recordings[0].id}.webm`), e, other, sideView))!.status, 404);
+  assert.equal((await handleContrib(get(`/recordings/${recordings[0].id}.webm`), e, kin, sideView))!.status, 200);
 });
