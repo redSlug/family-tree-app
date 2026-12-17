@@ -1999,17 +1999,17 @@ html, body { overflow-x: hidden; }
   .jr-body { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 8px; }
   .jr-chapter { display: contents; }
   .jr-rail { order: 1; flex: none; }
-  .jr-pages { order: 2; display: flex; flex: none; gap: 2px; padding: 3px; background: var(--bg); border-radius: 10px; }
-  .jr-pages button { flex: 1; display: flex; justify-content: center; align-items: center; gap: 6px; border: 0; background: none; color: var(--muted); padding: 8px 4px; border-radius: 8px; font-size: 14px; cursor: pointer; }
-  .jr-pages button.on { background: var(--surface-2); color: var(--text); font-weight: 600; }
+  .jr-pages { order: 2; display: flex; flex: none; gap: 6px; padding: 0; background: none; }
+  .jr-pages button { flex: 1; display: flex; justify-content: center; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 8px 4px; min-height: 48px; border-radius: 10px; font-size: 14px; cursor: pointer; }
+  .jr-pages button.on { background: var(--surface-2); border-color: var(--accent); font-weight: 700; }
   .jr-addinline { display: none; }
   .jr-subrow { display: none; }
   .jr-pages button { min-width: 0; line-height: 1.15; text-align: center; font-size: 13px; }
   .jr-pages button span:not(.jr-pages-n) { overflow-wrap: anywhere; }
   .jr-pages button.add { white-space: nowrap; }
-  .jr-pages button.add { flex: 0 0 auto; padding: 8px 14px; background: var(--accent); color: var(--accent-fg); font-weight: 700; }
-  .jr-pages button.add.on { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .jr-pages .jr-pagelink { flex: 0 1 auto; padding: 8px 8px; border-left: 1px solid var(--border); border-radius: 0; font-weight: 600; color: var(--text); }
+  .jr-pages button.add { flex: 0 0 auto; padding: 8px 14px; border-color: var(--accent); background: var(--accent); color: var(--accent-fg); font-weight: 700; }
+  .jr-pages button.add.on { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .jr-pages .jr-pagelink { flex: 1; font-weight: 600; }
   .jr-body[data-page='add'] .ct-add { display: none; }
   .jr-body[data-page='add'] .jr-scroll, .jr-body[data-page='add'] .jr-teaser, .jr-body[data-page='add'] .jr-history { display: none; }
   .jr-body[data-page='add'] .jr-cta-drawer { order: 3; flex: 1 1 0; min-height: 0; max-height: none; margin: 0; }
