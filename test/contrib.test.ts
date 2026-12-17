@@ -206,12 +206,11 @@ test('an added photo stands in as a portrait only where there is none, and only 
 });
 
 const WEBM = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3, 4, 5, 6, 7, 8]);
-const soundForm = (person: string, file: Uint8Array = WEBM, extra: Record<string, string> = {}) => {
+const soundForm = (person: string, file: Uint8Array = WEBM) => {
   const f = new FormData();
   f.set('person', person);
   f.set('title', 'Grandpa tells the farm story');
   f.set('seconds', '42');
-  for (const [k, v] of Object.entries(extra)) f.set(k, v);
   f.set('file', new File([file], 'recording', { type: 'audio/webm' }));
   return new Request(ORIGIN + '/api/recordings', { method: 'POST', headers: { origin: ORIGIN }, body: f });
 };
@@ -240,13 +239,4 @@ test('recordings follow the photo rules: same permission, same visibility, same 
   assert.equal((await handleContrib(new Request(ORIGIN + `/api/recordings?id=${id}`, { method: 'DELETE', headers: { origin: ORIGIN } }), env('on', db, bucket), other, sideView))!.status, 403);
   assert.equal((await handleContrib(new Request(ORIGIN + `/api/recordings?id=${id}`, { method: 'DELETE', headers: { origin: ORIGIN } }), env('on', db, bucket), kin, sideView))!.status, 200);
   assert.equal((await items(kin)).length, 0);
-});
-
-test('a recording marked as a living person\'s voice is for the admin only', async () => {
-  const { db, recordings } = fakeDb({ users: [{ email: kin.email, can_contribute: 1 }] });
-  const { bucket } = fakeBucket();
-  await handleContrib(soundForm('ann-example', WEBM, { living: '1' }), env('on', db, bucket), kin, sideView);
-  const id = recordings[0].id;
-  assert.equal((await handleContrib(get(`/recordings/${id}.webm`), env('on', db, bucket), kin, sideView))!.status, 404);
-  assert.equal((await handleContrib(get(`/recordings/${id}.webm`), env('on', db, bucket), admin, adminView))!.status, 200);
 });

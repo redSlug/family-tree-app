@@ -218,7 +218,7 @@ export async function handleContrib(request: Request, env: ContribEnv, who: Iden
     await env.DATA.put(`uploads/${id}.${ext}`, bytes, { httpMetadata: { contentType: AUDIO_TYPES[ext] } });
     await db
       .prepare('INSERT INTO recordings (id, person_id, author, title, description, living, ext, bytes, seconds, audience) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, person, who.email, clean(form.get('title'), LIMITS.fieldChars) || 'Recording', clean(form.get('description'), LIMITS.descriptionChars) || null, form.get('living') === '1' ? 1 : 0, ext, bytes.length, seconds > 0 && seconds <= LIMITS.audioSeconds * 2 ? seconds : null, who.layer)
+      .bind(id, person, who.email, clean(form.get('title'), LIMITS.fieldChars) || 'Recording', null, 0, ext, bytes.length, seconds > 0 && seconds <= LIMITS.audioSeconds * 2 ? seconds : null, who.layer)
       .run();
     return json({ ok: true, id });
   }

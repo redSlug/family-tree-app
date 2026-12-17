@@ -104,7 +104,7 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
   const [recorder, setRecorder] = useState<MediaRecorder | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [clip, setClip] = useState<{ blob: Blob; url: string; seconds: number } | null>(null);
-  const [clipMeta, setClipMeta] = useState({ title: '', living: false });
+  const [clipMeta, setClipMeta] = useState({ title: '' });
   const soundFileRef = useRef<HTMLInputElement>(null);
 
   const sectionRef = useRef<HTMLElement>(null);
@@ -279,9 +279,9 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
     if (!clip) return;
     const title = clipMeta.title || 'Recording';
     if (me.localPreview) {
-      setRecordings((prev) => [...prev, { id: `local-${Date.now()}`, by: 'you (preview)', mine: true, title, description: null, living: clipMeta.living, seconds: clip.seconds, created: new Date().toISOString().slice(0, 19).replace('T', ' '), src: clip.url }]);
+      setRecordings((prev) => [...prev, { id: `local-${Date.now()}`, by: 'you (preview)', mine: true, title, description: null, living: false, seconds: clip.seconds, created: new Date().toISOString().slice(0, 19).replace('T', ' '), src: clip.url }]);
       setClip(null);
-      setClipMeta({ title: '', living: false });
+      setClipMeta({ title: '' });
       setNotice('Local preview only — recordings save permanently on the live site.');
       return;
     }
@@ -289,12 +289,11 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
     f.set('person', personId);
     f.set('title', title);
     f.set('seconds', String(clip.seconds));
-    if (clipMeta.living) f.set('living', '1');
     f.set('file', new File([clip.blob], 'recording', { type: clip.blob.type }));
     if (await send('POST', '/api/recordings', f)) {
       URL.revokeObjectURL(clip.url);
       setClip(null);
-      setClipMeta({ title: '', living: false });
+      setClipMeta({ title: '' });
     }
   };
 
@@ -375,7 +374,7 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
         {recordings.map((r) => (
           <li key={r.id}>
             <div className="ct-meta">
-              <b>{r.title}</b>{r.living ? ' (admin only)' : ''} <span className="muted">{r.by}, {when(r.created)}{r.seconds ? `, ${clock(r.seconds)}` : ''}</span>
+              <b>{r.title}</b> <span className="muted">{r.by}, {when(r.created)}{r.seconds ? `, ${clock(r.seconds)}` : ''}</span>
               {(r.mine || isAdmin) && (
                 <button
                   className="link ct-remove"
@@ -420,9 +419,6 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
         <div className="ct-draft">
           <audio controls src={clip.url} style={{ width: '100%' }} />
           <input placeholder={`Who is speaking, or what is it? e.g. ${personName.split(' ')[0]} tells the farm story`} value={clipMeta.title} onChange={(e) => setClipMeta({ ...clipMeta, title: e.target.value })} />
-          <label className="ct-check">
-            <input type="checkbox" checked={clipMeta.living} onChange={(e) => setClipMeta({ ...clipMeta, living: e.target.checked })} /> Has the voice of someone alive today (only the admin will see it)
-          </label>
           <div className="ct-row">
             <button className="btn primary" disabled={busy} onClick={() => void saveClip()}>{busy ? 'Adding…' : 'Add recording'}</button>
             <button className="btn" disabled={busy} onClick={() => { URL.revokeObjectURL(clip.url); setClip(null); }}>Discard</button>
