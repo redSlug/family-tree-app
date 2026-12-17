@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Background,
   Controls,
@@ -110,6 +110,7 @@ function Tree({ data, showPeople, setShowPeople, settingsMenu }: {
   });
   const [view, setView] = useState<ViewName>(linked ? 'tree' : ((start?.view as ViewName | undefined) ?? 'about')); // everyone lands on Home
   // The Journey tab opens to a list of stories; choosing one (or arriving from a person's page) opens that journey.
+  const [openFull, setOpenFull] = useState(false); // a person's page opened from a journey: full screen, with the top menu still showing
   const [journeyList, setJourneyList] = useState(start?.journeyList ?? true);
 
   const known = (id: string | null | undefined) => (id && index.byId.has(id) ? id : null);
@@ -429,6 +430,17 @@ function Tree({ data, showPeople, setShowPeople, settingsMenu }: {
     },
   );
 
+  // The full-screen person page starts just under the top menu, so the menu stays usable.
+  useLayoutEffect(() => {
+    const bar = document.querySelector('.topbar');
+    if (!bar) return;
+    const set = () => document.documentElement.style.setProperty('--topbar-h', `${bar.getBoundingClientRect().height}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(bar);
+    return () => ro.disconnect();
+  }, []);
+
   return (
     <div className="app">
       <header className="topbar">
@@ -568,7 +580,7 @@ function Tree({ data, showPeople, setShowPeople, settingsMenu }: {
         {view === 'professions' && <Professions index={index} lives={lives} sides={sides} selectedId={selectedId} onSelect={setSelectedId} onClearPerson={() => setSelectedId(null)} onOpenSource={setLightbox} />}
         {view === 'map' && <MapView lives={lives} sides={sides} routeSettings={data.views?.routes} onSelect={setSelectedId} autoplay={playMap} onPlayed={() => setPlayMap(false)} />}
         {view === 'journey' && (
-          <Journey index={index} sides={sides} lives={lives} personId={selectedId} onPick={(id) => { setSelectedId(id); setJourneyList(false); }} showList={journeyList} onShowList={() => setJourneyList(true)} onOpenSource={setLightbox} onOpenProfessions={() => { setSelectedId(null); setView('professions'); }} onLocate={locateInTree} />
+          <Journey index={index} sides={sides} lives={lives} personId={selectedId} onPick={(id) => { setSelectedId(id); setJourneyList(false); }} showList={journeyList} onShowList={() => setJourneyList(true)} onOpenSource={setLightbox} onOpenProfessions={() => { setSelectedId(null); setView('professions'); }} onLocate={locateInTree} onOpenPage={(id) => { setOpenFull(true); setSelectedId(id); setView('tree'); }} />
         )}
         {/* Off the Tree tab the chart is hidden but keeps its size: a zero-size chart that is still zooming (Family tree, then Fan straight away) gets a NaN viewport and crashes the page. */}
         <div className={view === 'tree' ? 'chart' : 'chart chart-off'} aria-hidden={view !== 'tree'} inert={view !== 'tree'}>
@@ -608,8 +620,8 @@ function Tree({ data, showPeople, setShowPeople, settingsMenu }: {
             onFind={view !== 'tree' ? locateInTree : undefined}
             onJourney={lives.some((l) => l.person.id === selected.id && isStory(l)) ? (id) => { setSelectedId(id); setJourneyList(false); setView('journey'); } : undefined}
             onOpenSource={setLightbox}
-            onClose={() => setSelectedId(null)}
-            startFull={selected.id === linked}
+            onClose={() => { setSelectedId(null); setOpenFull(false); }}
+            startFull={selected.id === linked || openFull}
           />
         )}
       </main>

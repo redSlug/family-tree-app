@@ -19,6 +19,8 @@ interface Props {
   /** Switch to the Professions view */
   onOpenProfessions: () => void;
   onLocate: (id: string) => void;
+  /** Open this person's page, full screen */
+  onOpenPage: (id: string) => void;
   /** True when the Journey tab was just opened: show the list of stories first */
   showList: boolean;
   /** Go back to the list of stories */
@@ -61,7 +63,7 @@ function brief(text: string, max: number): string {
   return (stop > max * 0.5 ? cut.slice(0, stop) : cut.replace(/\s+\S*$/, '')).replace(/[.;:,]$/, '') + '…';
 }
 
-export function Journey({ index, sides, lives: allLives, personId, onPick, onOpenSource, onOpenProfessions, onLocate, showList, onShowList }: Props) {
+export function Journey({ index, sides, lives: allLives, personId, onPick, onOpenSource, onOpenProfessions, onLocate, onOpenPage, showList, onShowList }: Props) {
   // Journeys tell the story of a life, so graves and burials are left out of the chapters (they stay on the map and in each person's details).
   const lives = useMemo(() => allLives.map((l) => ({ ...l, events: l.events.filter((e) => e.kind !== 'burial') })), [allLives]);
   const guides = useMemo(
@@ -321,7 +323,7 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
           <KeyHint storageKey="jr-keys-seen" align="left" items={[['Back', '\u2190'], ['Next chapter', '\u2192']]} />
         </div>
         <div className="jr-subrow">
-          <button className="chip" onClick={() => onLocate(life.person.id)} title="Open their page on the Tree, highlighted">{life.person.name.split(' ')[0]}{'\u2019'}s page {'\u203a'}</button>
+          <button className="chip" onClick={() => onOpenPage(life.person.id)} title="Open their page">{life.person.name.split(' ')[0]}{'\u2019'}s page {'\u203a'}</button>
         </div>
       </div>
 
@@ -367,7 +369,7 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
           {canAdd && (
             <button role="tab" aria-selected={page === 'add'} className={page === 'add' ? 'on add' : 'add'} onClick={() => setPage('add')}>+ Add</button>
           )}
-          <button className="jr-pagelink" onClick={() => onLocate(life.person.id)} title="Open their page on the Tree">
+          <button className="jr-pagelink" onClick={() => onOpenPage(life.person.id)} title="Open their page">
             <span>{life.person.name.split(' ')[0]}{'\u2019'}s<br />page {'\u203a'}</span>
           </button>
         </div>

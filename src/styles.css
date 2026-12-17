@@ -108,6 +108,8 @@ textarea {
 }
 
 .topbar {
+  position: relative;
+  z-index: 70;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -2254,7 +2256,7 @@ html, body { overflow-x: hidden; }
 .panel-btns { display: flex; gap: 4px; align-items: flex-start; flex: none; }
 .panel.full {
   position: fixed;
-  inset: 0;
+  inset: var(--topbar-h, 0px) 0 0 0;
   z-index: 60;
   width: auto;
   margin: 0;
