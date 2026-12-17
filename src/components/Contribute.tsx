@@ -85,12 +85,14 @@ interface ContributeProps {
   photoSignal?: number;
   /** Increment to scroll to the comment box and focus it */
   commentSignal?: number;
+  /** Increment to scroll here and start a voice recording */
+  voiceSignal?: number;
   /** Report live comment/photo counts back to a parent header bar */
   onCounts?: (counts: { photos: number; comments: number }) => void;
 }
 
 /** Comments and photos relatives have added to this person, and the boxes to add more (when the admin has turned that on for you). */
-export function Contribute({ personId, personName, onOpenSource, photoSignal = 0, commentSignal = 0, onCounts }: ContributeProps) {
+export function Contribute({ personId, personName, onOpenSource, photoSignal = 0, commentSignal = 0, voiceSignal = 0, onCounts }: ContributeProps) {
   const me = useContribMe();
   const [comments, setComments] = useState<Comment[]>([]);
   const [photos, setPhotos] = useState<Photo[]>([]);
@@ -112,6 +114,8 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
   const commentBoxRef = useRef<HTMLTextAreaElement>(null);
   const lastPhotoSig = useRef(photoSignal);
   const lastCommentSig = useRef(commentSignal);
+  const lastVoiceSig = useRef(voiceSignal);
+  const startRef = useRef<() => void>(() => {});
 
   const refresh = useCallback(async () => {
     if (me?.localPreview) return;
@@ -152,6 +156,13 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
     commentBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     window.setTimeout(() => commentBoxRef.current?.focus(), 200);
   }, [commentSignal]);
+
+  useEffect(() => {
+    if (voiceSignal === lastVoiceSig.current) return;
+    lastVoiceSig.current = voiceSignal;
+    sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.setTimeout(() => startRef.current(), 180);
+  }, [voiceSignal]);
 
   // Stop the microphone if the person leaves while recording.
   useEffect(() => () => { if (recorder?.state === 'recording') recorder.stop(); }, [recorder]);
@@ -274,6 +285,8 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
       setError('The microphone could not be used. Allow microphone access for this site and try again.');
     }
   };
+
+  startRef.current = () => void startRecording();
 
   const saveClip = async () => {
     if (!clip) return;
@@ -484,6 +497,11 @@ export function useJourneyContribute() {
   const [open, setOpen] = useState(false);
   const [photoSig, setPhotoSig] = useState(0);
   const [commentSig, setCommentSig] = useState(0);
+  const [voiceSig, setVoiceSig] = useState(0);
+  const openVoice = useCallback(() => {
+    setOpen(true);
+    window.setTimeout(() => setVoiceSig((n) => n + 1), 40);
+  }, []);
   const openPhoto = useCallback(() => {
     setOpen(true);
     window.setTimeout(() => setPhotoSig((n) => n + 1), 40);
@@ -493,5 +511,5 @@ export function useJourneyContribute() {
     window.setTimeout(() => setCommentSig((n) => n + 1), 40);
   }, []);
   const close = useCallback(() => setOpen(false), []);
-  return { me, open, photoSig, commentSig, openPhoto, openComment, close };
+  return { me, open, photoSig, commentSig, voiceSig, openVoice, openPhoto, openComment, close };
 }

@@ -455,8 +455,8 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
           {contrib.open && (
             <div className="jr-cta-drawer">
               <div className="jr-drawer-head">
-                <b>Photos &amp; comments · {p.name}</b>
-                <button className="icon-btn" aria-label="Close photos and comments" onClick={contrib.close}>×</button>
+                <b>Photos, voice &amp; comments · {p.name}</b>
+                <button className="icon-btn" aria-label="Close photos, voice and comments" onClick={contrib.close}>×</button>
               </div>
               <Contribute
                 key={p.id}
@@ -465,6 +465,7 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
                 onOpenSource={onOpenSource}
                 photoSignal={contrib.photoSig}
                 commentSignal={contrib.commentSig}
+                voiceSignal={contrib.voiceSig}
               />
             </div>
           )}
@@ -478,6 +479,11 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
             {contrib.me?.can.photo && (
               <button className="btn ct-action-photo" onClick={contrib.openPhoto}>
                 {'\u{1F4F7}'} Add photo
+              </button>
+            )}
+            {contrib.me?.can.photo && (
+              <button className="btn" onClick={contrib.openVoice}>
+                {'\u{1F399}\uFE0F'} Voice
               </button>
             )}
             {contrib.me?.can.comment && (
