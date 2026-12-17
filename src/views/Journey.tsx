@@ -303,6 +303,15 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
   const nearSrc = nearItem && index.sourceById.get(nearItem.source);
   const near = nearItem && nearSrc?.src ? { ...nearItem, pic: nearSrc } : undefined;
 
+  // Wide screens: the three Add buttons sit on the year's row, right-aligned, so they stay in one place from chapter to chapter. (Phones use the Add tab.)
+  const addInline = canAdd ? (
+    <div className="jr-addinline" role="toolbar" aria-label={`Add to ${life.person.name}`}>
+      {contrib.me?.can.photo && <button className="btn" onClick={contrib.openPhoto} aria-label="Add photo">{'\u{1F4F7}'} Photo</button>}
+      {contrib.me?.can.photo && <button className="btn" onClick={contrib.openVoice} aria-label="Add voice">{'\u{1F399}\uFE0F'} Voice</button>}
+      {contrib.me?.can.comment && <button className="btn" onClick={contrib.openComment} aria-label="Add comment">{'\u{1F4AC}'} Comment</button>}
+    </div>
+  ) : null;
+
   return (
     <div className="view jr">
       <div className="view-head">
@@ -320,15 +329,6 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
           )}
         </div>
       </div>
-
-      {canAdd && (
-        <div className="jr-addbar" role="toolbar" aria-label={`Add to ${life.person.name}`}>
-          <span className="muted">Adding to <b>{life.person.name}</b> · shows in the journey and on their page</span>
-          {contrib.me?.can.photo && <button className="btn" onClick={contrib.openPhoto}>{'\u{1F4F7}'} Add photo</button>}
-          {contrib.me?.can.photo && <button className="btn" onClick={contrib.openVoice}>{'\u{1F399}\uFE0F'} Add voice</button>}
-          {contrib.me?.can.comment && <button className="btn" onClick={contrib.openComment}>{'\u{1F4AC}'} Add comment</button>}
-        </div>
-      )}
 
       <div
         className="jr-body"
@@ -378,7 +378,7 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
           <div className="jr-scroll">
           {isLast ? (
             <>
-              <h2>Still to find out</h2>
+              <div className="jr-yearline"><h2>Still to find out</h2>{addInline}</div>
               {p.notes && <p>{brief(p.notes, 260)}</p>}
               {flags.length > 0 && (
                 <ul className="jr-flags">
@@ -413,6 +413,7 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
                   {idx === 0 && p.portraitSrc && <Pic className="jr-portrait" path={p.portraitSrc} quiet alt="" />}
                   <span className="jr-year">{ev.year}</span>
                   <span className="muted">{age !== undefined && age >= 0 ? (age === 0 ? 'birth year' : `age ${age}`) : ''}</span>
+                  {addInline}
                 </div>
                 {ev.context && <span className="jr-bg">Background: what was happening around them, not a record about them</span>}
                 <h2>{ev.title}</h2>

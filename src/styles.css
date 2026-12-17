@@ -1845,9 +1845,8 @@ html, body { overflow-x: hidden; }
 /* Journey on phones: two fixed pages. A Story / In the world switch sits under the chapter dots; both pages are always the same size,
    so nothing jumps when you go to the next chapter. The story page ends in a one-line headline strip, and Back / Next stay at the bottom. */
 .jr-pages, .jr-teaser { display: none; }
-/* Add to the person: on wide screens a bar pinned under the heading, so the buttons never move; on phones the Add tab holds them. */
-.jr-addbar { display: flex; align-items: center; gap: 8px; flex: none; padding: 8px 12px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
-.jr-addbar .muted { flex: 1; min-width: 0; font-size: 13px; }
+/* Add to the person: on wide screens the buttons sit on the year's row, right-aligned; on phones the Add tab and the top-row button hold them. */
+.jr-addinline { display: flex; gap: 8px; margin-left: auto; flex: none; }
 .jr-add-tiles { display: none; }
 .jr-subrow { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .jr-add-btn { margin-left: auto; display: none; }
@@ -2004,7 +2003,7 @@ html, body { overflow-x: hidden; }
   .jr-pages { order: 2; display: flex; flex: none; gap: 2px; padding: 3px; background: var(--bg); border-radius: 10px; }
   .jr-pages button { flex: 1; display: flex; justify-content: center; align-items: center; gap: 6px; border: 0; background: none; color: var(--muted); padding: 8px 4px; border-radius: 8px; font-size: 14px; cursor: pointer; }
   .jr-pages button.on { background: var(--surface-2); color: var(--text); font-weight: 600; }
-  .jr-addbar { display: none; }
+  .jr-addinline { display: none; }
   .jr-add-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 16px; border-radius: 20px; font-weight: 700; }
   .jr-body[data-page='add'] .jr-scroll, .jr-body[data-page='add'] .jr-teaser, .jr-body[data-page='add'] .jr-history { display: none; }
   .jr-body[data-page='add'] .jr-cta-drawer { order: 3; flex: 1 1 0; min-height: 0; max-height: none; margin: 0; }
