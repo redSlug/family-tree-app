@@ -237,7 +237,8 @@ export async function handleContrib(request: Request, env: ContribEnv, who: Iden
       if (env.ADMIN_EMAIL && env.ADMIN_EMAIL.trim().toLowerCase() !== who.email) taken.add(env.ADMIN_EMAIL.trim().toLowerCase().split('@')[0]);
       if (taken.has(name.toLowerCase())) return json({ error: 'Someone else already uses that name. Pick a different one.' }, 409);
     }
-    await db.prepare('INSERT INTO users (email, layer, display_name) VALUES (?, ?, ?) ON CONFLICT(email) DO UPDATE SET display_name = excluded.display_name').bind(who.email, who.layer, name || null).run();
+    // The admin has no users row until they pick a name: that new row must show "can add photos" ticked, as the admin always may.
+    await db.prepare('INSERT INTO users (email, layer, display_name, can_contribute) VALUES (?, ?, ?, ?) ON CONFLICT(email) DO UPDATE SET display_name = excluded.display_name').bind(who.email, who.layer, name || null, who.layer === 'admin' ? 1 : 0).run();
     return json({ ok: true, name: name || null });
   }
 

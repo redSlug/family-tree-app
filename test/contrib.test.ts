@@ -15,7 +15,7 @@ function fakeDb(seed: { users?: Array<{ email: string; can_contribute: number }>
     if (sql.startsWith('SELECT can_contribute FROM users')) return users.find((u) => u.email === a[0]) ?? null;
     if (sql.startsWith('SELECT email, display_name FROM users')) return users.filter((u: any) => u.display_name).map((u: any) => ({ email: u.email, display_name: u.display_name }));
     if (sql === 'SELECT email FROM users') return users.map((u) => ({ email: u.email }));
-    if (sql.startsWith('INSERT INTO users')) { const u: any = users.find((x) => x.email === a[0]); if (u) u.display_name = a[2]; else users.push({ email: a[0] as string, can_contribute: 0, display_name: a[2] } as any); return 1; }
+    if (sql.startsWith('INSERT INTO users')) { const u: any = users.find((x) => x.email === a[0]); if (u) u.display_name = a[2]; else users.push({ email: a[0] as string, can_contribute: a[3], display_name: a[2] } as any); return 1; }
     if (sql.startsWith('SELECT COUNT(*) AS n FROM comments')) return { n: seed.commentsToday ?? comments.filter((c) => c.author === a[0]).length };
     if (sql.startsWith('SELECT COUNT(*) AS n FROM uploads')) return { n: uploads.filter((u) => u.author === a[0]).length };
     if (sql.startsWith('SELECT email FROM users WHERE private_additions')) return privateEmails.map((email) => ({ email }));
@@ -46,7 +46,7 @@ function fakeDb(seed: { users?: Array<{ email: string; can_contribute: number }>
     all: async () => ({ results: run(sql, a) }),
     run: async () => (run(sql, a), {}),
   });
-  return { db: { prepare: (sql: string) => stmt(sql) } as unknown as D1Database, comments, uploads, recordings };
+  return { db: { prepare: (sql: string) => stmt(sql) } as unknown as D1Database, comments, uploads, recordings, users };
 }
 function fakeBucket() {
   const files = new Map<string, Uint8Array>();
@@ -292,4 +292,13 @@ test('two people cannot show the same name', async () => {
   assert.equal(await set(other, 'cousin k'), 409);
   assert.equal(await set(kin, 'kin'), 200); // your own is fine
   assert.equal(await set(other, 'Cousin K'), 200); // freed when kin changed
+});
+
+test('the admin picking a name gets a row with photos ticked; items keep the email as author through renames', async () => {
+  const { db, comments, users } = fakeDb();
+  await handleContrib(postJson('/api/name', { name: 'Boss' }), env('on', db), admin, adminView);
+  assert.equal((users as any[]).find((u) => u.email === admin.email).can_contribute, 1);
+  await handleContrib(postJson('/api/comments', { person: 'ann-example', body: 'Hi' }), env('on', db), admin, adminView);
+  await handleContrib(postJson('/api/name', { name: 'Someone New' }), env('on', db), admin, adminView);
+  assert.equal(comments[0].author, admin.email);
 });
