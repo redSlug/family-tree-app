@@ -1,7 +1,7 @@
 import { mediaType } from '../shared/data-routes';
 import { identify, PENDING, type IdentityEnv } from '../shared/identity';
 import { handleAdmin, recordRequest, WAITING_PAGE } from './admin';
-import { abilities, handleContrib, withAddedPortraits, modeOf, type ContribEnv } from './contrib';
+import { abilities, displayNameOf, handleContrib, withAddedPortraits, modeOf, type ContribEnv } from './contrib';
 import { buildView, type HistoryFile, type ScopeDef, type View, type ViewInput } from '../shared/views';
 import type { LocationsFile } from '../shared/places';
 import type { FamilyData } from '../../src/types';
@@ -109,10 +109,10 @@ export default {
     }
     const effective = preview ? { email: who.email, layer: preview } : who;
 
-    if (url.pathname === '/api/me') return Response.json({ email: who.email, layer: effective.layer, isAdmin: who.layer === 'admin', preview, contact: env.ADMIN_EMAIL, contributions: modeOf(env), can: await abilities(env, effective).catch(() => ({ comment: false, photo: false })) }, { headers: NO_STORE });
+    if (url.pathname === '/api/me') return Response.json({ email: who.email, name: await displayNameOf(env, who.email), layer: effective.layer, isAdmin: who.layer === 'admin', preview, contact: env.ADMIN_EMAIL, contributions: modeOf(env), can: await abilities(env, effective).catch(() => ({ comment: false, photo: false })) }, { headers: NO_STORE });
 
     // Comments and photos added by relatives, cut to the viewer's view exactly like the tree is.
-    if (url.pathname === '/api/comments' || url.pathname === '/api/photos' || url.pathname === '/api/recordings' || url.pathname.startsWith('/photos/') || url.pathname.startsWith('/recordings/')) {
+    if (url.pathname === '/api/comments' || url.pathname === '/api/photos' || url.pathname === '/api/recordings' || url.pathname === '/api/name' || url.pathname.startsWith('/photos/') || url.pathname.startsWith('/recordings/')) {
       const view = await viewFor(env, effective.layer).catch(() => undefined);
       return (await handleContrib(request, env, effective, view)) ?? new Response('Not found', { status: 404, headers: NO_STORE });
     }

@@ -39,8 +39,19 @@ export async function abilities(env: ContribEnv, who: Identity): Promise<{ comme
   return { comment: true, photo: row?.can_contribute === 1 };
 }
 
-/** The name shown beside a comment or photo: the part of the email before the @. */
-const shownName = (email: string) => email.split('@')[0];
+/** The name shown beside a comment, photo or recording: the handle its author chose, else the part of their email before the @. Looked up each time, so a changed handle shows on old items too. */
+async function namesOf(db: D1Database): Promise<Map<string, string>> {
+  const rows = await db.prepare('SELECT email, display_name FROM users WHERE display_name IS NOT NULL').all<{ email: string; display_name: string }>().catch(() => ({ results: [] as Array<{ email: string; display_name: string }> }));
+  return new Map((rows.results ?? []).map((r) => [r.email, r.display_name]));
+}
+const shownName = (email: string, names: Map<string, string>) => names.get(email) || email.split('@')[0];
+
+/** The handle this person has chosen, or null. */
+export async function displayNameOf(env: ContribEnv, email: string): Promise<string | null> {
+  if (!env.DB) return null;
+  const row = await env.DB.prepare('SELECT display_name FROM users WHERE email = ?').bind(email).first<{ display_name: string | null }>().catch(() => null);
+  return row?.display_name ?? null;
+}
 
 /** Checks the first bytes of a file: only real JPEG, PNG or WebP pictures are kept, whatever the browser says. */
 export function pictureType(b: Uint8Array): 'jpg' | 'png' | 'webp' | null {
@@ -64,8 +75,8 @@ const AUDIO_TYPES = { webm: 'audio/webm', m4a: 'audio/mp4', ogg: 'audio/ogg', mp
 
 interface RecordingRow { private: number; audience: string | null; id: string; person_id: string; author: string; title: string; description: string | null; living: number; ext: string; bytes: number; seconds: number | null; created_at: string }
 const canSeeRecording = (r: RecordingRow, view: View, who: Identity) => view.members.has(r.person_id) && audienceOk(r.audience, who) && privateOk(r.private, r.author, who);
-const recordingOut = (r: RecordingRow, who: Identity) => ({
-  id: r.id, person: r.person_id, by: shownName(r.author), mine: r.author === who.email, title: r.title, description: r.description,
+const recordingOut = (r: RecordingRow, who: Identity, names: Map<string, string>) => ({
+  id: r.id, person: r.person_id, by: shownName(r.author, names), mine: r.author === who.email, title: r.title, description: r.description,
   private: r.private === 1, seconds: r.seconds, created: r.created_at, src: `recordings/${r.id}.${r.ext}`,
 });
 
@@ -79,8 +90,8 @@ const audienceOk = (audience: string | null, who: Identity) => who.layer === 'ad
 
 interface UploadRow { private: number; audience: string | null; id: string; person_id: string; author: string; title: string; date: string | null; place: string | null; description: string | null; living: number; ext: string; created_at: string }
 const canSeeUpload = (u: UploadRow, view: View, who: Identity) => view.members.has(u.person_id) && audienceOk(u.audience, who) && privateOk(u.private, u.author, who);
-const uploadOut = (u: UploadRow, who: Identity) => ({
-  id: u.id, person: u.person_id, by: shownName(u.author), mine: u.author === who.email, title: u.title, date: u.date, place: u.place, description: u.description,
+const uploadOut = (u: UploadRow, who: Identity, names: Map<string, string>) => ({
+  id: u.id, person: u.person_id, by: shownName(u.author, names), mine: u.author === who.email, title: u.title, date: u.date, place: u.place, description: u.description,
   private: u.private === 1, created: u.created_at, src: `photos/${u.id}.${u.ext}`, thumb: `photos/${u.id}.thumb.${u.ext}`,
 });
 
@@ -101,7 +112,7 @@ export async function withAddedPortraits(env: ContribEnv, who: Identity, view: V
   const hidden = await privateAuthors(env.DB);
   const first = new Map<string, string>();
   for (const u of rows.results ?? []) {
-    if (!first.has(u.person_id) && canSeeUpload(u, view, who) && notHidden(u.author, hidden, who)) first.set(u.person_id, uploadOut(u, who).thumb);
+    if (!first.has(u.person_id) && canSeeUpload(u, view, who) && notHidden(u.author, hidden, who)) first.set(u.person_id, uploadOut(u, who, new Map()).thumb);
   }
   return { ...view.tree, people: view.tree.people.map((p) => (!p.portraitSrc && first.has(p.id) ? { ...p, portraitSrc: first.get(p.id) } : p)) };
 }
@@ -110,7 +121,7 @@ export async function withAddedPortraits(env: ContribEnv, who: Identity, view: V
 export async function handleContrib(request: Request, env: ContribEnv, who: Identity, view: View | undefined): Promise<Response | null> {
   const url = new URL(request.url);
   const path = url.pathname;
-  if (path !== '/api/comments' && path !== '/api/photos' && path !== '/api/recordings' && !path.startsWith('/photos/') && !path.startsWith('/recordings/')) return null;
+  if (path !== '/api/comments' && path !== '/api/photos' && path !== '/api/recordings' && path !== '/api/name' && !path.startsWith('/photos/') && !path.startsWith('/recordings/')) return null;
   if (!env.DB || !view) return notFound();
   const db = env.DB;
 
@@ -154,16 +165,17 @@ export async function handleContrib(request: Request, env: ContribEnv, who: Iden
     const person = url.searchParams.get('person') ?? '';
     if (!view.members.has(person)) return json({ items: [] });
     const hidden = await privateAuthors(db);
+    const names = await namesOf(db);
     if (path === '/api/comments') {
       const rows = await db.prepare('SELECT id, person_id, author, body, audience, private, created_at FROM comments WHERE person_id = ? AND removed = 0 ORDER BY id').bind(person).all<{ id: number; author: string; body: string; audience: string | null; private: number; created_at: string }>();
-      return json({ items: (rows.results ?? []).filter((c) => audienceOk(c.audience, who) && privateOk(c.private, c.author, who) && notHidden(c.author, hidden, who)).map((c) => ({ id: c.id, by: shownName(c.author), mine: c.author === who.email, body: c.body, private: c.private === 1, created: c.created_at })) });
+      return json({ items: (rows.results ?? []).filter((c) => audienceOk(c.audience, who) && privateOk(c.private, c.author, who) && notHidden(c.author, hidden, who)).map((c) => ({ id: c.id, by: shownName(c.author, names), mine: c.author === who.email, body: c.body, private: c.private === 1, created: c.created_at })) });
     }
     if (path === '/api/recordings') {
       const recs = await db.prepare('SELECT * FROM recordings WHERE person_id = ? AND removed = 0 ORDER BY created_at').bind(person).all<RecordingRow>();
-      return json({ items: (recs.results ?? []).filter((r) => canSeeRecording(r, view, who) && notHidden(r.author, hidden, who)).map((r) => recordingOut(r, who)) });
+      return json({ items: (recs.results ?? []).filter((r) => canSeeRecording(r, view, who) && notHidden(r.author, hidden, who)).map((r) => recordingOut(r, who, names)) });
     }
     const rows = await db.prepare('SELECT * FROM uploads WHERE person_id = ? AND removed = 0 ORDER BY created_at').bind(person).all<UploadRow>();
-    return json({ items: (rows.results ?? []).filter((u) => canSeeUpload(u, view, who) && notHidden(u.author, hidden, who)).map((u) => uploadOut(u, who)) });
+    return json({ items: (rows.results ?? []).filter((u) => canSeeUpload(u, view, who) && notHidden(u.author, hidden, who)).map((u) => uploadOut(u, who, names)) });
   }
 
   if (!sameOrigin(request, url)) return json({ error: 'Not allowed' }, 403);
@@ -207,6 +219,16 @@ export async function handleContrib(request: Request, env: ContribEnv, who: Iden
     return json({ ok: true });
   }
   if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+
+  // ---- choosing the name shown with what this person adds (stays until they change it; empty goes back to the email name) ----
+  if (path === '/api/name') {
+    if (!(request.headers.get('content-type') ?? '').startsWith('application/json')) return json({ error: 'Not allowed' }, 403);
+    const body = (await request.json().catch(() => null)) as { name?: string } | null;
+    const name = clean(body?.name, 41);
+    if (name.length > 40) return json({ error: 'Keep the name under 40 characters.' }, 400);
+    await db.prepare('INSERT INTO users (email, layer, display_name) VALUES (?, ?, ?) ON CONFLICT(email) DO UPDATE SET display_name = excluded.display_name').bind(who.email, who.layer, name || null).run();
+    return json({ ok: true, name: name || null });
+  }
 
   // ---- adding a comment ----
   if (path === '/api/comments') {

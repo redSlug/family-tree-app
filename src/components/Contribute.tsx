@@ -5,6 +5,8 @@ import type { Source } from '../types';
 /** What the server says about the signed-in person (hosted site reads /api/me; Vite dev falls back to a local preview stub). */
 export interface ContribMe {
   layer: string;
+  /** The handle shown with what they add, if they have chosen one */
+  name?: string | null;
   contributions: 'off' | 'comments' | 'on';
   can: { comment: boolean; photo: boolean };
   /** True only in local Vite dev when no Worker backend is serving /api/me */
@@ -100,6 +102,8 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
   const [textPrivate, setTextPrivate] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [edit, setEdit] = useState({ body: '', title: '', date: '', place: '', description: '', private: false });
+  const [typedName, setName] = useState<string | null>(null); // the handle being typed; null until they type
+  const [savedOverride, setSavedName] = useState<string | null>(null); // the handle saved during this visit
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -198,6 +202,8 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
   }, [elapsed, recorder]);
 
   if (!me) return null;
+  const savedName = savedOverride ?? me.name ?? '';
+  const name = typedName ?? savedName;
   const isAdmin = me.layer === 'admin';
   if (!me.can.comment && !me.can.photo && comments.length === 0 && photos.length === 0 && recordings.length === 0) return null;
 
@@ -205,6 +211,14 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
     setBusy(true);
     setError('');
     try {
+      // The name stays until they change it: save it first when it was edited.
+      const wanted = name.trim();
+      if (method === 'POST' && !me.localPreview && wanted !== savedName) {
+        const n = await fetch('/api/name', { method: 'POST', body: JSON.stringify({ name: wanted }), headers: { 'content-type': 'application/json' } });
+        const nj = (await n.json().catch(() => ({}))) as { error?: string };
+        if (!n.ok) throw new Error(nj.error ?? 'Could not save your name.');
+        setSavedName(wanted);
+      }
       const r = await fetch(path, { method, body, headers: json ? { 'content-type': 'application/json' } : undefined });
       const j = (await r.json().catch(() => ({}))) as { error?: string };
       if (!r.ok) throw new Error(j.error ?? 'Something went wrong. Try again.');
@@ -407,6 +421,10 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
 
       {(me.can.comment || canRecord) && (
         <div className="ct-new">
+          <label className="ct-name">
+            <span className="muted">Your name, shown with what you add</span>
+            <input value={name} maxLength={40} placeholder="Any name or handle you like" onChange={(e) => setName(e.target.value)} />
+          </label>
           {me.can.comment && (
             <textarea
               ref={commentBoxRef}

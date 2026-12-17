@@ -2144,6 +2144,8 @@ html, body { overflow-x: hidden; }
 .ct-meta .ct-remove { margin-left: auto; }
 .ct-new { display: grid; gap: 8px; margin-top: 10px; }
 .ct-new .btn { justify-self: start; }
+.ct-name { display: grid; gap: 4px; font-size: 0.85rem; }
+.ct-name input { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
 .ct-action-photo { background: color-mix(in srgb, var(--sib) 14%, var(--surface)); border-color: color-mix(in srgb, var(--sib) 48%, var(--border)); color: var(--sib); font-weight: 600; }
 .ct-action-photo:hover { background: color-mix(in srgb, var(--sib) 22%, var(--surface)); }
 

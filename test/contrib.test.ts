@@ -13,6 +13,8 @@ function fakeDb(seed: { users?: Array<{ email: string; can_contribute: number }>
   let nextId = comments.length + 1;
   const run = (sql: string, a: unknown[]) => {
     if (sql.startsWith('SELECT can_contribute FROM users')) return users.find((u) => u.email === a[0]) ?? null;
+    if (sql.startsWith('SELECT email, display_name FROM users')) return users.filter((u: any) => u.display_name).map((u: any) => ({ email: u.email, display_name: u.display_name }));
+    if (sql.startsWith('INSERT INTO users')) { const u: any = users.find((x) => x.email === a[0]); if (u) u.display_name = a[2]; else users.push({ email: a[0] as string, can_contribute: 0, display_name: a[2] } as any); return 1; }
     if (sql.startsWith('SELECT COUNT(*) AS n FROM comments')) return { n: seed.commentsToday ?? comments.filter((c) => c.author === a[0]).length };
     if (sql.startsWith('SELECT COUNT(*) AS n FROM uploads')) return { n: uploads.filter((u) => u.author === a[0]).length };
     if (sql.startsWith('SELECT email FROM users WHERE private_additions')) return privateEmails.map((email) => ({ email }));
@@ -267,4 +269,16 @@ test('private comments and recordings are for their author and the admin; only t
   assert.deepEqual(await items('/api/recordings', other, sideView), []);
   assert.equal((await handleContrib(get(`/recordings/${recordings[0].id}.webm`), e, other, sideView))!.status, 404);
   assert.equal((await handleContrib(get(`/recordings/${recordings[0].id}.webm`), e, kin, sideView))!.status, 200);
+});
+
+test('a chosen name is shown with comments, old ones too; with no name the email name shows', async () => {
+  const { db } = fakeDb({ users: [{ email: kin.email, can_contribute: 0 }] });
+  const get = async () => ((await (await handleContrib(new Request(ORIGIN + '/api/comments?person=ann-example'), env('on', db), kin, sideView))!.json()) as { items: Array<{ by: string }> }).items[0].by;
+  await handleContrib(postJson('/api/comments', { person: 'ann-example', body: 'Hi' }), env('on', db), kin, sideView);
+  assert.equal(await get(), 'kin');
+  assert.equal((await handleContrib(postJson('/api/name', { name: '  Cousin K  ' }), env('on', db), kin, sideView))!.status, 200);
+  assert.equal(await get(), 'Cousin K');
+  assert.equal((await handleContrib(postJson('/api/name', { name: 'x'.repeat(41) }), env('on', db), kin, sideView))!.status, 400);
+  await handleContrib(postJson('/api/name', { name: '' }), env('on', db), kin, sideView);
+  assert.equal(await get(), 'kin');
 });
