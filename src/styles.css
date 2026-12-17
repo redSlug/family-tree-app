@@ -1848,9 +1848,13 @@ html, body { overflow-x: hidden; }
    so nothing jumps when you go to the next chapter. The story page ends in a one-line headline strip, and Back / Next stay at the bottom. */
 .jr-pages, .jr-teaser { display: none; }
 /* Add to the person: on wide screens the buttons sit on the year's row, right-aligned; on phones the Add tab and the top-row button hold them. */
-.jr-addinline { display: flex; gap: 8px; margin-left: auto; flex: none; }
+.jr-addinline { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: none; }
+.jr-addmenu { position: relative; }
+.jr-addmenu .btn { font-weight: 700; }
+.jr-addmenu-list { position: absolute; z-index: 20; right: 0; top: calc(100% + 6px); min-width: 210px; display: flex; flex-direction: column; gap: 2px; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); }
+.jr-addmenu-list button { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
+.jr-addmenu-list button:hover { background: var(--surface-2); }
 .jr-add-tiles { display: none; }
-.jr-subrow { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .jr-slot { display: contents; }
 
 /* Map: "Who was where" shows once. Beside the map (the panel on the right) on wide screens; on phones that panel is hidden and the same list is the second accordion
@@ -2005,7 +2009,6 @@ html, body { overflow-x: hidden; }
   .jr-pages button { flex: 1; display: flex; justify-content: center; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 8px 4px; min-height: 48px; border-radius: 10px; font-size: 14px; cursor: pointer; }
   .jr-pages button.on { background: var(--surface-2); border-color: var(--accent); font-weight: 700; }
   .jr-addinline { display: none; }
-  .jr-subrow { display: none; }
   .jr-pages button { min-width: 0; line-height: 1.15; text-align: center; font-size: 13px; }
   .jr-pages button span:not(.jr-pages-n) { overflow-wrap: anywhere; }
   .jr-pages button.add { white-space: nowrap; }
