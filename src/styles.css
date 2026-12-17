@@ -1849,7 +1849,6 @@ html, body { overflow-x: hidden; }
 .jr-addinline { display: flex; gap: 8px; margin-left: auto; flex: none; }
 .jr-add-tiles { display: none; }
 .jr-subrow { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
-.jr-add-btn { margin-left: auto; display: none; }
 .jr-slot { display: contents; }
 
 /* Map: "Who was where" shows once. Beside the map (the panel on the right) on wide screens; on phones that panel is hidden and the same list is the second accordion
@@ -2004,7 +2003,12 @@ html, body { overflow-x: hidden; }
   .jr-pages button { flex: 1; display: flex; justify-content: center; align-items: center; gap: 6px; border: 0; background: none; color: var(--muted); padding: 8px 4px; border-radius: 8px; font-size: 14px; cursor: pointer; }
   .jr-pages button.on { background: var(--surface-2); color: var(--text); font-weight: 600; }
   .jr-addinline { display: none; }
-  .jr-add-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 16px; border-radius: 20px; font-weight: 700; }
+  .jr-subrow { display: none; }
+  .jr-pages button { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+  .jr-pages button.add { flex: 0 0 auto; padding: 8px 14px; background: var(--accent); color: var(--accent-fg); font-weight: 700; }
+  .jr-pages button.add.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .jr-pages .jr-pagelink { flex: 0 1 auto; padding: 8px 8px; border-left: 1px solid var(--border); border-radius: 0; font-weight: 600; color: var(--text); }
+  .jr-body[data-page='add'] .ct-add { display: none; }
   .jr-body[data-page='add'] .jr-scroll, .jr-body[data-page='add'] .jr-teaser, .jr-body[data-page='add'] .jr-history { display: none; }
   .jr-body[data-page='add'] .jr-cta-drawer { order: 3; flex: 1 1 0; min-height: 0; max-height: none; margin: 0; }
   .jr-body:not([data-page='add']) .jr-cta-drawer { display: none; }

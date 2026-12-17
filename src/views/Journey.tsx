@@ -322,11 +322,6 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
         </div>
         <div className="jr-subrow">
           <button className="chip" onClick={() => onLocate(life.person.id)} title="Open their page on the Tree, highlighted">{life.person.name.split(' ')[0]}{'\u2019'}s page {'\u203a'}</button>
-          {canAdd && (
-            <button className="btn primary jr-add-btn" onClick={() => setPage('add')}>
-              <span aria-hidden="true">+</span> Add
-            </button>
-          )}
         </div>
       </div>
 
@@ -370,8 +365,11 @@ export function Journey({ index, sides, lives: allLives, personId, onPick, onOpe
             In the world{!isLast && worldCount > 0 ? <span className="jr-pages-n">{worldCount}</span> : null}
           </button>
           {canAdd && (
-            <button role="tab" aria-selected={page === 'add'} className={page === 'add' ? 'on' : ''} onClick={() => setPage('add')}>+ Add</button>
+            <button role="tab" aria-selected={page === 'add'} className={page === 'add' ? 'on add' : 'add'} onClick={() => setPage('add')}>+ Add</button>
           )}
+          <button className="jr-pagelink" onClick={() => onLocate(life.person.id)} title="Open their page on the Tree">
+            {life.person.name.split(' ')[0]}{'\u2019'}s page {'\u203a'}
+          </button>
         </div>
 
         <div className="jr-chapter" aria-live="polite">
