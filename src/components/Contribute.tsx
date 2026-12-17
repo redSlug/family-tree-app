@@ -488,9 +488,18 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
         </>
       )}
 
-      {recordings.length > 0 && (
+      {(recordings.length > 0 || canRecord) && (
         <>
           <h4 className="ct-sub">Voice memories ({recordings.length})</h4>
+          {canRecord && !recorder && !clip && (
+            <button className="ct-addrow" disabled={busy} onClick={() => void startRecording()}>
+              <span aria-hidden="true">{'\u{1F399}\uFE0F'}</span>
+              <span>
+                <b>Record a voice memory</b>
+                <small>{recordings.length === 0 ? `No recordings yet. Tell a story about ${first} in your own voice.` : `Add another story about ${first}.`}</small>
+              </span>
+            </button>
+          )}
           <ul className="ct-cards">
             {recordings.map((r) => (
               <li key={r.id} id={`ct-voice:${r.id}`} className={flash === `voice:${r.id}` ? 'ct-flash' : undefined}>
