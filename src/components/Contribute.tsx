@@ -422,7 +422,7 @@ export function Contribute({ personId, personName, onOpenSource, photoSignal = 0
       {(me.can.comment || canRecord) && (
         <div className="ct-new">
           <label className="ct-name">
-            <span className="muted">Your name, shown with what you add</span>
+            <span className="muted">Your name (shown with everything you add)</span>
             <input value={name} maxLength={40} placeholder="Any name or handle you like" onChange={(e) => setName(e.target.value)} />
           </label>
           {me.can.comment && (

@@ -18,6 +18,7 @@ export interface ContribEnv {
   DATA: R2Bucket;
   /** 'off' (default), 'comments' (comments only) or 'on' (comments and photos) */
   CONTRIBUTIONS?: string;
+  ADMIN_EMAIL?: string;
 }
 
 export const LIMITS = { photoBytes: 10 * 1024 * 1024, thumbBytes: 512 * 1024, photosPerDay: 20, audioBytes: 15 * 1024 * 1024, audioSeconds: 600, recordingsPerDay: 20, commentsPerDay: 50, commentChars: 2000, fieldChars: 200, descriptionChars: 2000 };
@@ -226,6 +227,16 @@ export async function handleContrib(request: Request, env: ContribEnv, who: Iden
     const body = (await request.json().catch(() => null)) as { name?: string } | null;
     const name = clean(body?.name, 41);
     if (name.length > 40) return json({ error: 'Keep the name under 40 characters.' }, 400);
+    if (name) {
+      // No two people may show the same name, whether chosen or the email name they would otherwise get.
+      const taken = new Set<string>();
+      const names = await namesOf(db);
+      for (const [email, chosen] of names) if (email !== who.email) taken.add(chosen.toLowerCase());
+      const all = await db.prepare('SELECT email FROM users').all<{ email: string }>().catch(() => ({ results: [] as Array<{ email: string }> }));
+      for (const r of all.results ?? []) if (r.email !== who.email && !names.has(r.email)) taken.add(r.email.split('@')[0].toLowerCase());
+      if (env.ADMIN_EMAIL && env.ADMIN_EMAIL.trim().toLowerCase() !== who.email) taken.add(env.ADMIN_EMAIL.trim().toLowerCase().split('@')[0]);
+      if (taken.has(name.toLowerCase())) return json({ error: 'Someone else already uses that name. Pick a different one.' }, 409);
+    }
     await db.prepare('INSERT INTO users (email, layer, display_name) VALUES (?, ?, ?) ON CONFLICT(email) DO UPDATE SET display_name = excluded.display_name').bind(who.email, who.layer, name || null).run();
     return json({ ok: true, name: name || null });
   }
