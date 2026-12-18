@@ -60,9 +60,9 @@ function SearchIcon() {
     </svg>
   );
 }
-const DEFAULT_GENERATIONS = 4;
+const DEFAULT_GENERATIONS = Infinity; // every branch open at first, so the oldest ancestors (1600s and earlier) show without clicking
 /** How the chart first fits. Fixed, so the chart is never re-fitted while hidden on another tab (a zero-size fit breaks the page). */
-const FIT = { padding: 0.12, maxZoom: 1 }; // root + 4 generations of ancestors shown at first
+const FIT = { padding: 0.12, maxZoom: 1 }; // the whole tree is shown at first
 
 export default function App() {
   const { data, error } = useTree();

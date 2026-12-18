@@ -550,7 +550,7 @@ export function layoutAncestors(
   return { nodes: [...placed.values()], links };
 }
 
-/** Ids that sit exactly `depthLimit` generations from the root and have parents: collapsed by default. */
+/** Ids that sit exactly `depthLimit` generations from the root and have parents: collapsed. An infinite limit collapses nothing. */
 export function defaultCollapsed(byId: Map<string, Person>, rootId: string, depthLimit: number): Set<string> {
   const out = new Set<string>();
   const seen = new Set<string>();
